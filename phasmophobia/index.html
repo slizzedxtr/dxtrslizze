@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1017">
+  <meta name="description" content="Справочник по Phasmophobia. Поэтажные планы, места появления проклятых предметов и фильтр всех призраков по уликам.">
+  <link rel="canonical" href="https://whuberal.com/phasmophobia/">
+  <link rel="stylesheet" href="./guide.css">
+  <title>Phasmophobia — справочник охотника | Whuberal</title>
+</head>
+<body>
+  <a class="skip-link" href="#guide">К справочнику</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a href="/" class="brand"><span class="brand-mark" aria-hidden="true">W</span> Whuberal</a>
+      <a class="version" href="https://store.steampowered.com/news/app/739630/view/719049336226317374" target="_blank" rel="noopener"><span aria-hidden="true"></span> v0.21.0.0</a>
+    </div>
+  </header>
+  <main class="shell" id="guide">
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <p class="eyebrow">Справочник охотника</p>
+        <h1 id="page-title">Phasmophobia</h1>
+        <p class="hero-description">Найдите нужную комнату, проверьте проклятый предмет и сузьте список призраков по уликам.</p>
+        <nav class="guide-nav" aria-label="Разделы справочника">
+          <a href="#maps">Карты</a><a href="#items">Проклятые предметы</a><a href="#ghosts">Призраки</a>
+        </nav>
+      </div>
+    </section>
+    <div class="accordion">
+      <details class="section" id="maps" name="guide-section" open>
+        <summary><span class="section-icon" aria-hidden="true">⌖</span><span class="section-title">Карты <small id="map-count"></small></span><span class="chevron" aria-hidden="true"></span></summary>
+        <div class="section-body map-layout">
+          <div class="map-index">
+            <label class="field-label" for="map-search">Локации</label>
+            <input class="search" type="search" id="map-search" placeholder="Найти карту" autocomplete="off">
+            <div id="map-list" class="map-list"></div>
+          </div>
+          <article id="map-detail" class="map-detail" aria-label="Выбранная карта"></article>
+        </div>
+      </details>
+      <details class="section" id="items" name="guide-section">
+        <summary><span class="section-icon" aria-hidden="true">✦</span><span class="section-title">Проклятые предметы <small id="item-count"></small></span><span class="chevron" aria-hidden="true"></span></summary>
+        <div class="section-body">
+          <p class="section-intro">На стандартном контракте обычно появляется один предмет. Сложность и настройки контракта могут изменить их количество.</p>
+          <div id="items-list" class="items-list"></div>
+        </div>
+      </details>
+      <details class="section" id="ghosts" name="guide-section">
+        <summary><span class="section-icon" aria-hidden="true">∿</span><span class="section-title">Призраки <small id="ghost-count"></small></span><span class="chevron" aria-hidden="true"></span></summary>
+        <div class="section-body">
+          <fieldset class="filter"><legend>Подтверждённые улики</legend><div id="evidence-filter" class="evidence-filter"></div></fieldset>
+          <div class="ghost-tools">
+            <p class="result-count" id="match-count" aria-live="polite"></p>
+            <button type="button" class="text-button" id="clear-evidence" disabled>Сбросить улики</button>
+          </div>
+          <div id="ghost-list" class="ghost-list"></div>
+        </div>
+      </details>
+    </div>
+    <noscript><p class="notice">Включите JavaScript, чтобы пользоваться картами, карточками и фильтром улик.</p></noscript>
+    <footer class="footer">
+      <span>Независимый справочник по Phasmophobia</span>
+      <div>
+        <a href="https://phasmopedia.com/en/maps/" target="_blank" rel="noopener">Phasmopedia</a>
+        <a href="https://phasmophobia.wattle.wiki/wiki/Phasmophobia_Wiki" target="_blank" rel="noopener">Phasmophobia Wiki</a>
+        <a href="https://store.steampowered.com/news/app/739630/view/719049336226317374" target="_blank" rel="noopener">Обновление игры</a>
+      </div>
+    </footer>
+  </main>
+  <dialog id="item-dialog" class="item-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <span class="item-icon" id="dialog-icon" aria-hidden="true"></span>
+      <div><p class="eyebrow" id="dialog-english"></p><h2 id="dialog-title"></h2></div>
+      <form method="dialog"><button type="submit" class="close-button" aria-label="Закрыть" autofocus>×</button></form>
+    </div>
+    <div id="dialog-content" class="dialog-content"></div>
+  </dialog>
+  <script type="module" src="./guide.js"></script>
+</body>
+</html>
