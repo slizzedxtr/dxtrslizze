@@ -10,6 +10,11 @@ const mapDetail = get('map-detail');
 const dialog = get('item-dialog');
 const mapState = { map: maps[0], plan: null, floor: 0, variant: 0, zoom: 1, showItems: true };
 let dialogTrigger;
+let dialogPageTop = 0;
+
+function searchText(value) {
+  return value.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
 
 function textElement(tag, text, className) {
   const element = document.createElement(tag);
@@ -20,10 +25,17 @@ function textElement(tag, text, className) {
 
 function itemInfo(item, inDialog = false) {
   const heading = inDialog ? 'h3' : 'h4';
-  const rows = item.rows?.map(([name, response, cost]) => `
-    <div><dt>${name}</dt><dd>${response}${cost ? ` <span>${cost}</span>` : ''}</dd></div>`).join('');
+  const resultLabel = item.resultLabel ?? 'Эффект';
+  const consequenceLabel = item.consequenceLabel ?? 'Последствие';
+  const rows = item.rows?.map(([name, result, consequence, mode]) => `
+    <div><dt>${name}</dt>
+      ${result ? `<dd class="effect-result"><strong>${resultLabel}</strong> · ${result}</dd>` : ''}
+      ${consequence ? `<dd class="effect-risk"><strong>${consequenceLabel}</strong>${consequence}</dd>` : ''}
+      ${mode ? `<dd class="effect-mode">${mode}</dd>` : ''}
+    </div>`).join('');
   return `<span class="cost">${item.cost}</span>
-    <p>${item.use}</p><p class="risk">${item.risk}</p>
+    <${heading} class="item-step">Как использовать</${heading}><p>${item.use}</p>
+    <div class="risk"><strong>Последствия</strong><p>${item.risk}</p></div>
     ${rows ? `<${heading}>${item.rowsTitle}</${heading}><dl class="effects">${rows}</dl>` : ''}
     <a href="https://phasmophobia.wattle.wiki/wiki/${item.wiki}" target="_blank" rel="noopener">${item.english} в Phasmophobia Wiki ↗</a>`;
 }
@@ -37,11 +49,19 @@ function showItem(key, trigger) {
   get('dialog-english').textContent = item.english;
   get('dialog-content').innerHTML = `<p class="dialog-location"><strong>${map.name}</strong><br>${itemLocation(map, key, variant)}</p>
     <p>${item.brief}</p>${itemInfo(item, true)}`;
+  dialogPageTop = window.scrollY;
+  document.body.style.setProperty('--dialog-page-top', `${-dialogPageTop}px`);
+  document.documentElement.classList.add('dialog-open');
   dialog.showModal();
   dialog.scrollTop = 0;
 }
 
-dialog.addEventListener('close', () => dialogTrigger?.focus({ preventScroll: true }));
+dialog.addEventListener('close', () => {
+  document.documentElement.classList.remove('dialog-open');
+  document.body.style.removeProperty('--dialog-page-top');
+  window.scrollTo(0, dialogPageTop);
+  dialogTrigger?.focus({ preventScroll: true });
+});
 dialog.addEventListener('click', (event) => {
   if (event.target !== dialog) return;
   const bounds = dialog.getBoundingClientRect();
@@ -49,8 +69,8 @@ dialog.addEventListener('click', (event) => {
 });
 
 function renderMapList() {
-  const query = mapSearch.value.trim().toLowerCase().replaceAll('’', "'");
-  const filtered = maps.filter((map) => map.name.toLowerCase().replaceAll('’', "'").includes(query));
+  const query = searchText(mapSearch.value);
+  const filtered = maps.filter((map) => searchText(map.name).includes(query));
   mapList.replaceChildren(...filtered.map((map) => {
     const choice = textElement('button', map.name, 'map-choice');
     choice.type = 'button';
@@ -120,7 +140,7 @@ async function setMap(map) {
   mapDetail.innerHTML = `
     <div class="map-cover">
       <div class="location-art" aria-hidden="true" style="--art-x:${x}%;--art-y:${y}%"></div>
-      <div><p class="eyebrow">${map.size} карта</p><h2>${map.name}</h2><p>${map.description}</p></div>
+      <div><p class="eyebrow">${map.size} карта</p><h2 tabindex="-1">${map.name}</h2><p>${map.description}</p></div>
     </div>
     <div class="plan-heading"><h3>Интерактивный план</h3></div>
     <div class="plan-tabs" aria-label="Слои карты">
@@ -179,8 +199,8 @@ mapList.addEventListener('click', (event) => {
   if (matchMedia('(max-width: 760px)').matches) mapDetail.scrollIntoView({ block: 'start' });
 });
 
-get('items-list').innerHTML = Object.values(items).map((item) => `
-  <details class="item-entry"><summary><span class="item-icon" aria-hidden="true">${item.symbol}</span>
+get('items-list').innerHTML = Object.entries(items).map(([key, item]) => `
+  <details class="item-entry" id="item-${key}"><summary><span class="item-icon" aria-hidden="true">${item.symbol}</span>
     <span><span class="entry-title">${item.name}</span><span class="entry-subtitle">${item.brief}</span></span><span class="chevron" aria-hidden="true"></span></summary>
     <div class="item-info">${itemInfo(item)}</div>
   </details>`).join('');
@@ -189,17 +209,20 @@ const filters = get('evidence-filter');
 const clear = get('clear-evidence');
 filters.innerHTML = Object.entries(evidence).map(([key, name]) => `<label><input type="checkbox" value="${key}"> ${name}</label>`).join('');
 
-function renderGhosts() {
+function renderGhosts(featured) {
   const selected = [...filters.querySelectorAll(':checked')].map((input) => input.value);
   const matching = matchingGhosts(selected);
+  const extra = featured && !matching.includes(featured) ? featured : null;
+  const shown = extra ? [extra, ...matching] : matching;
   get('match-count').textContent = `Найдено ${matching.length} из ${ghosts.length}`;
   clear.disabled = !selected.length;
-  get('ghost-list').innerHTML = matching.map((ghost) => `
-    <details class="ghost-card"><summary>
+  get('ghost-list').innerHTML = shown.map((ghost) => `
+    <details class="ghost-card" id="ghost-${ghost.slug}"><summary>
       <span><span class="entry-title">${ghost.russian}</span><span class="entry-subtitle">${ghost.name}</span></span><span class="chevron" aria-hidden="true"></span>
     </summary><div class="ghost-info">
       <div class="clues">${ghost.clues.map((clue) => `<span class="clue">${evidence[clue]}</span>`).join('')}
       ${ghost.extra ? `<span class="clue extra">Дополнительно · ${evidence[ghost.extra]}</span>` : ''}</div>
+      ${ghost === extra ? '<p class="entry-subtitle">Найден в поиске. Отмеченные улики к нему не подходят.</p>' : ''}
       <p><strong>Порог охоты</strong> · ${ghost.hunt}</p>
       <p><strong>Скорость на охоте</strong> · ${ghost.speed} <span class="entry-subtitle">Базовая или особая скорость без обычного разгона от прямой видимости.</span></p>
       <p>${ghost.behavior}</p><p>${ghost.tell}</p>
@@ -209,7 +232,7 @@ function renderGhosts() {
   if (!matching.length) get('ghost-list').append(textElement('p', 'Нет совпадений. Проверьте отмеченные улики или сбросьте фильтр.', 'notice'));
 }
 
-filters.addEventListener('change', renderGhosts);
+filters.addEventListener('change', () => renderGhosts());
 clear.addEventListener('click', () => {
   filters.querySelectorAll(':checked').forEach((input) => { input.checked = false; });
   renderGhosts();
@@ -233,3 +256,94 @@ document.querySelector('.guide-nav').addEventListener('click', (event) => {
 });
 window.addEventListener('hashchange', () => openSection(location.hash));
 openSection(location.hash);
+
+const searchForm = get('global-search');
+const searchInput = get('guide-search');
+const searchResults = get('guide-results');
+const searchStatus = get('guide-search-status');
+const searchIndex = [
+  ...maps.map((map) => ({ section: 'maps', category: 'Карта', title: map.name, map })),
+  ...Object.entries(items).map(([key, item]) => ({ section: 'items', category: 'Предмет', title: item.name, alias: item.english, target: `item-${key}` })),
+  ...ghosts.map((ghost) => ({ section: 'ghosts', category: 'Призрак', title: ghost.russian, alias: ghost.name, target: `ghost-${ghost.slug}`, ghost })),
+].map((entry) => ({ ...entry, names: [entry.title, entry.alias || ''].map(searchText) }));
+let searchMatches = [];
+
+function renderSearch() {
+  const query = searchText(searchInput.value);
+  searchResults.replaceChildren();
+  searchResults.hidden = !query;
+  searchStatus.textContent = '';
+  if (!query) {
+    searchMatches = [];
+    return;
+  }
+
+  const words = query.split(' ');
+  const matches = searchIndex.filter(({ names }) => words.every((word) => names.some((name) => name.includes(word))));
+  const rank = ({ names }) => names.includes(query) ? 0 : names.some((name) => name.startsWith(query)) ? 1 : 2;
+  searchMatches = matches.sort((first, second) => rank(first) - rank(second)).slice(0, 8);
+  if (searchMatches.length === 0) {
+    searchResults.append(textElement('p', 'Ничего не найдено.', 'notice'));
+    searchStatus.textContent = 'Ничего не найдено.';
+    return;
+  }
+  for (const [index, entry] of searchMatches.entries()) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.guideResult = index;
+    const title = entry.alias && entry.ghost ? `${entry.title} · ${entry.alias}` : entry.title;
+    button.append(textElement('span', title), textElement('small', entry.category));
+    searchResults.append(button);
+  }
+  searchStatus.textContent = `Найдено ${matches.length}. Показано ${searchMatches.length}.`;
+}
+
+function openSearchResult(entry) {
+  if (!entry) return;
+  searchResults.hidden = true;
+  openSection(`#${entry.section}`);
+  if (entry.map) {
+    if (mapSearch.value) {
+      mapSearch.value = '';
+      renderMapList();
+    }
+    if (mapState.map !== entry.map) setMap(entry.map);
+    mapDetail.querySelector('h2').focus({ preventScroll: true });
+    mapDetail.scrollIntoView({ block: 'start' });
+    return;
+  }
+
+  if (entry.ghost) renderGhosts(entry.ghost);
+  const card = get(entry.target);
+  card.open = true;
+  card.querySelector('summary').focus({ preventScroll: true });
+  card.scrollIntoView({ block: 'start' });
+}
+
+searchInput.addEventListener('input', renderSearch);
+searchInput.addEventListener('focus', renderSearch);
+searchForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  openSearchResult(searchMatches[0]);
+});
+searchResults.addEventListener('click', (event) => {
+  const result = event.target.closest('button[data-guide-result]');
+  if (result) openSearchResult(searchMatches[Number(result.dataset.guideResult)]);
+});
+searchForm.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !searchResults.hidden) {
+    event.preventDefault();
+    if (event.target !== searchInput) searchInput.focus();
+    searchResults.hidden = true;
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (searchResults.hidden) renderSearch();
+    const results = [searchInput, ...searchResults.querySelectorAll('button')];
+    if (results.length === 1) return;
+    event.preventDefault();
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    results[(results.indexOf(event.target) + step + results.length) % results.length].focus();
+  }
+});
+document.addEventListener('pointerdown', (event) => {
+  if (!searchForm.contains(event.target)) searchResults.hidden = true;
+});
