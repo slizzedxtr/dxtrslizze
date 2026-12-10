@@ -15,13 +15,13 @@ const floorLabels = {
 };
 
 const edgePlans = [
-  { label: '1 этаж', file: 'first-floor', pins: { ouija: [50.9, 28.3], tarot: [45.2, 49.1] }, rooms: [['Кухня', 54, 43], ['Гостиная', 52, 68], ['Столовая', 71, 35], ['Гараж', 76, 68], ['Прихожая', 63, 63]] },
+  { label: '1 этаж', file: 'first-floor', entrance: [63.1, 79.4], pins: { ouija: [50.9, 28.3], tarot: [45.2, 49.1] }, rooms: [['Кухня', 54, 43], ['Гостиная', 52, 68], ['Столовая', 71, 35], ['Гараж', 76, 68], ['Прихожая', 63, 63]] },
   { label: '2 этаж', file: 'second-floor', pins: { mirror: [45.7, 33.7], music: [66.4, 40.6], doll: [74.4, 21.2], paw: [44.6, 56.5] }, rooms: [['Космическая спальня', 48.3, 25], ['Детская', 70.5, 27.5], ['Кабинет', 72, 49.8], ['Спальня Ким', 49, 49.5], ['Комната подростка', 49, 70], ['Хозяйская спальня', 75, 70]] },
   { label: 'Подвал', file: 'basement', pins: { circle: [49.9, 61.5] }, rooms: [['Подвал', 55, 50], ['Запертый кабинет', 54, 79]] },
 ];
 const pointGuide = 'https://www.destructoid.com/all-phasmophobia-point-hope-restricted-cursed-possession-locations/';
 const pointPlans = {
-  '1 этаж': { file: 'first', pins: { doll: [80.5, 35.6], tarot: [70.3, 62.1], paw: [74.6, 62.1] }, rooms: [['Прихожая', 39.7, 50], ['Санузел', 31.5, 43], ['Гостиная', 66, 37]] },
+  '1 этаж': { file: 'first', entrance: [41.8, 67], pins: { doll: [80.5, 35.6], tarot: [70.3, 62.1], paw: [74.6, 62.1] }, rooms: [['Прихожая', 39.7, 50], ['Санузел', 31.5, 43], ['Гостиная', 66, 37]] },
   '2 этаж': { file: 'second', pins: { circle: [75.4, 43] }, rooms: [['Кухня', 66.8, 52]] },
   '3 этаж': { file: 'third', pins: { mirror: [72, 20.5], ouija: [58.7, 22], music: [59.3, 39.9] }, rooms: [['Столовая', 68.4, 55]] },
 };
@@ -30,6 +30,38 @@ function svgNode(tag, attrs = {}) {
   const node = document.createElementNS(svgNS, tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
   return node;
+}
+
+export function entranceIcon(label) {
+  const icon = svgNode('svg', { class: 'entrance-icon', viewBox: '0 0 24 24' });
+  if (label) {
+    const title = svgNode('title');
+    title.textContent = label;
+    icon.append(title);
+    icon.setAttribute('role', 'img');
+    icon.setAttribute('aria-label', label);
+  } else {
+    icon.setAttribute('aria-hidden', 'true');
+  }
+  icon.append(
+    svgNode('rect', { x: 1, y: 1, width: 22, height: 22, rx: 5 }),
+    svgNode('path', { d: 'M11.5 5H6v14h5.5M10 12h8.5m-3-3 3 3-3 3' }),
+  );
+  return icon;
+}
+
+function renderEntrances(drawing, width) {
+  const size = Math.max(1.1, Math.min(2.5, width / 31));
+  for (const marker of drawing.querySelectorAll('.pl-marca.pl-salida')) {
+    const center = marker.querySelector('circle[cx][cy]');
+    if (!center) continue;
+    const icon = entranceIcon('Вход / выход');
+    icon.setAttribute('x', Number(center.getAttribute('cx')) - size / 2);
+    icon.setAttribute('y', Number(center.getAttribute('cy')) - size / 2);
+    icon.setAttribute('width', size);
+    icon.setAttribute('height', size);
+    marker.replaceWith(icon);
+  }
 }
 
 // Keep source geometry, text and local references only. Remote scripts, events,
@@ -144,6 +176,13 @@ export function renderFloor({ map, floor, plans, variant, showItems, zoom, open 
       text.textContent = label;
       picture.append(text);
     }
+    if (annotated.entrance) {
+      const [x, y] = annotated.entrance;
+      const icon = entranceIcon('Главный вход');
+      icon.classList.add('picture-entrance');
+      icon.style.cssText = `left:${x}%;top:${y}%`;
+      picture.append(icon);
+    }
     if (showItems) for (const [key, [x, y]] of Object.entries(annotated.pins)) {
       const pin = document.createElement('button');
       pin.type = 'button';
@@ -173,6 +212,7 @@ export function renderFloor({ map, floor, plans, variant, showItems, zoom, open 
   drawing.style.setProperty('--map-min', `${Math.round(Math.min(550, baseWidth) * zoom)}px`);
   drawing.style.setProperty('--map-max', `${Math.round(baseWidth * zoom)}px`);
   drawing.style.aspectRatio = `${width} / ${height}`;
+  renderEntrances(drawing, width);
 
   const rooms = map.base ? plans.variants[variant] : null;
   if (rooms) for (const room of drawing.querySelectorAll('[data-cuarto]')) {

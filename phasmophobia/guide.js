@@ -1,7 +1,7 @@
 import { evidence, ghosts, matchingGhosts } from './ghosts.js';
 import { items, itemKeys } from './items.js';
 import { maps, itemLocation } from './maps.js';
-import { availableFloors, loadPlans, planCredit, renderFloor } from './plans.js';
+import { availableFloors, entranceIcon, loadPlans, planCredit, renderFloor } from './plans.js';
 
 const get = (id) => document.getElementById(id);
 const mapSearch = get('map-search');
@@ -157,13 +157,20 @@ async function setMap(map) {
         </div>
       </div>
       <div class="plan-scroll" id="plan-stage" tabindex="0" aria-label="Область плана"><p class="plan-status" role="status">Загружаем план…</p></div>
+      <div class="plan-legend" id="plan-legend" aria-label="Условные обозначения" hidden>
+        <span id="entrance-legend">Вход / выход</span>
+        <span id="item-legend"><b aria-hidden="true">1</b> Проклятый предмет</span>
+      </div>
     </div>
     <p class="plan-credit"><a href="${creditUrl}" target="_blank" rel="noopener">${creditLabel} ↗</a>${photoSource ? ` · <a href="${photoSource}" target="_blank" rel="noopener">Метки: Destructoid ↗</a>` : ''} · Обложка локации — иллюстрация.</p>
     <div id="plan-spots"><h3 class="spot-heading">Где искать предметы</h3><div class="spots"></div></div>`;
 
+  get('entrance-legend').prepend(entranceIcon());
+
   function updateLayer() {
     get('show-rooms').setAttribute('aria-pressed', String(!mapState.showItems));
     get('show-items').setAttribute('aria-pressed', String(mapState.showItems));
+    get('item-legend').hidden = !mapState.showItems;
     renderSpots();
     drawMap();
   }
@@ -185,6 +192,7 @@ async function setMap(map) {
     if (!stage.isConnected) return;
     mapState.plan = plan;
     get('plan-tools').hidden = false;
+    get('plan-legend').hidden = false;
     syncFloors();
   } catch {
     if (stage.isConnected) stage.replaceChildren(textElement('p', 'План временно недоступен. Откройте источник по ссылке ниже. Места появления по-прежнему можно искать в списке предметов.', 'plan-status'));
