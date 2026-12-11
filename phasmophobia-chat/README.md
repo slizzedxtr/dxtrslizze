@@ -1,6 +1,6 @@
 # Чат Phasmophobia на Render
 
-Gemini 3.8 Flash проверяет тему вопроса и отвечает по найденным статьям. Для игрового запроса сервис ищет статьи через публичный API [Phasmophobia Wiki](https://phasmophobia.wattle.wiki/wiki/Main_Page). API вики получает короткие названия игровых тем. Чат показывает ссылки на источники. Для Gemini нужен [ключ из Google AI Studio](https://aistudio.google.com/apikey) из проекта на бесплатном тарифе.
+Gemini 3.5 Flash-Lite проверяет тему вопроса. Gemini 3.8 Flash отвечает по найденным статьям. Для игрового запроса сервис ищет статьи через публичный API [Phasmophobia Wiki](https://phasmophobia.wattle.wiki/wiki/Main_Page). API вики получает короткие названия игровых тем. Чат показывает ссылки на источники. Для Gemini нужен [ключ из Google AI Studio](https://aistudio.google.com/apikey) из проекта на бесплатном тарифе.
 
 Запустите backend как [бесплатный Node Web Service в Render](https://render.com/docs/free). Чтобы Render при исчерпании квот приостанавливал сервис без списаний за перерасход, используйте workspace без добавленного способа оплаты. Команды запускаются из корня репозитория.
 

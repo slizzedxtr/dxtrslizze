@@ -201,7 +201,7 @@ async function ask(value) {
       headers: { 'Content-Type': 'application/json' },
       credentials: 'omit',
       body: JSON.stringify({ question, previousQuestions }),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(45000),
     });
     readyUntil = Date.now() + 8 * 60_000;
     if (!response.ok) {
