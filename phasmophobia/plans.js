@@ -106,19 +106,19 @@ function updateEdgefield(drawing, floor) {
     for (const [room, label] of Object.entries(rooms)) setRoomLabel(drawing, room, label);
   } else if (floor === 'Подвал') {
     // The December rework adds a locked office to the published basement outline.
-    drawing.querySelector('.pl-cuartos').append(svgNode('rect', { class: 'pl-cuarto', x: 0, y: 6.15, width: 4.55, height: 3.35 }));
+    const officeRoom = svgNode('g', { class: 'pl-cuarto', 'data-cuarto': 'basement-office' });
+    const title = svgNode('title');
+    title.textContent = 'Basement Office';
+    officeRoom.append(title, svgNode('rect', { x: 0, y: 6.15, width: 4.55, height: 3.35 }));
+    drawing.querySelector('.pl-cuartos').append(officeRoom);
     drawing.append(svgNode('path', { class: 'pl-paredes', d: 'M0 6.15h2.7m.9 0h.95V9.5' }));
-    const office = svgNode('text', { class: 'pl-nombre', x: 2.28, y: 7.12, 'font-size': .53 });
-    const top = svgNode('tspan', { x: 2.28 });
-    const bottom = svgNode('tspan', { x: 2.28, dy: '.95em' });
-    top.textContent = 'Basement';
-    bottom.textContent = 'Office';
-    office.append(top, bottom);
+    const office = svgNode('text', { class: 'pl-nombre', 'data-cuarto': 'basement-office', x: 2.28, y: 7.33, 'font-size': .53 });
     drawing.append(office);
+    setRoomLabel(drawing, 'basement-office', 'Basement|Office');
   }
 }
 
-async function fetchPlans(url) {
+async function fetchPlans(url, map) {
   const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error(`Floor plan request: ${response.status}`);
   const html = await response.text();
@@ -127,7 +127,7 @@ async function fetchPlans(url) {
   const original = [...source.querySelectorAll('svg.plano-detallado')];
   if (!original.length) throw new Error('Floor plans missing');
   const variants = JSON.parse((html.match(/data-variantes="([^"]*)"/)?.[1] ?? '{}').replaceAll('&quot;', '"'));
-  return { variants: Object.values(variants), floors: original.map((node) => {
+  const plans = { variants: Object.values(variants), floors: original.map((node) => {
     const label = node.getAttribute('aria-label');
     const title = floorLabels[label] ?? (label?.startsWith('Floor ') ? `${label.slice(6)} этаж` : (label || 'План'));
     const floor = copyDrawing(node);
@@ -139,11 +139,21 @@ async function fetchPlans(url) {
     floor.querySelectorAll('.pl-objeto').forEach((mark) => mark.remove());
     return { label: title, drawing: floor, markers };
   }) };
+  const useEdgefieldOverlay = edgefieldNeedsOverlay(map, plans);
+  for (const floor of plans.floors) {
+    if (useEdgefieldOverlay) updateEdgefield(floor.drawing, floor.label);
+    if (map.id === '6-tanglewood-drive' && floor.label === 'Подвал') setRoomLabel(floor.drawing, 'basement', 'Подвал');
+    floor.rooms = [...floor.drawing.querySelectorAll('.pl-cuarto[data-cuarto]')].flatMap((room) => {
+      const title = room.querySelector('title')?.textContent.trim();
+      return title ? [{ id: room.dataset.cuarto, title, alias: title === 'Подвал' ? 'Basement' : '' }] : [];
+    });
+  }
+  return plans;
 }
 
 export function loadPlans(map) {
   const url = planUrl(map);
-  if (!plans.has(url)) plans.set(url, fetchPlans(url).catch((error) => { plans.delete(url); throw error; }));
+  if (!plans.has(url)) plans.set(url, fetchPlans(url, map).catch((error) => { plans.delete(url); throw error; }));
   return plans.get(url);
 }
 
@@ -198,20 +208,26 @@ export function availableFloors(map, plans, variant) {
   return available.length ? available : plans.floors;
 }
 
-export function renderFloor({ map, floor, plans, variant, showItems, open }) {
+export function availableRooms(map, plans, variant) {
+  const allowed = map.base ? plans.variants[variant] : null;
+  return availableFloors(map, plans, variant).flatMap((floor, floorIndex) => floor.rooms
+    .filter((room) => !allowed || allowed.includes(room.id))
+    .map((room) => ({ ...room, floorIndex, floorLabel: floor.label })));
+}
+
+export function renderFloor({ map, floor, plans, variant, showItems, open, room }) {
   const drawing = floor.drawing.cloneNode(true);
   drawing.setAttribute('class', 'floor-svg');
   drawing.setAttribute('role', showItems ? 'group' : 'img');
   drawing.setAttribute('aria-label', `${map.name}, ${floor.label}`);
   const { width } = drawing.viewBox.baseVal;
   const useEdgefieldOverlay = edgefieldNeedsOverlay(map, plans);
-  if (useEdgefieldOverlay) updateEdgefield(drawing, floor.label);
-  if (map.id === '6-tanglewood-drive' && floor.label === 'Подвал') setRoomLabel(drawing, 'basement', 'Подвал');
   renderEntrances(drawing, width);
 
   const rooms = map.base ? plans.variants[variant] : null;
-  if (rooms) for (const room of drawing.querySelectorAll('[data-cuarto]')) {
-    room.classList.toggle('pl-inactive', !rooms.includes(room.dataset.cuarto));
+  if (rooms || room) for (const node of drawing.querySelectorAll('[data-cuarto]')) {
+    node.classList.toggle('pl-inactive', !!rooms && !rooms.includes(node.dataset.cuarto));
+    node.classList.toggle('is-room-highlight', node.dataset.cuarto === room?.id);
   }
   if (showItems) {
     const markerRadius = Math.max(.62, Math.min(1.25, width / 43));
