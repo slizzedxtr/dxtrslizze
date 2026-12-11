@@ -147,13 +147,29 @@ window.addEventListener('resize', syncViewport);
 viewport?.addEventListener('resize', syncViewport);
 viewport?.addEventListener('scroll', syncViewport);
 
-function appendMessage(text, own) {
+function appendMessage(text, own, sources = []) {
   const message = document.createElement('p');
   message.className = own ? 'chat-message chat-user' : 'chat-message';
   const author = document.createElement('span');
   author.className = 'visually-hidden';
   author.textContent = own ? 'Ты: ' : 'Помощник: ';
   message.append(author, text);
+  if (Array.isArray(sources) && sources.length) {
+    const links = document.createElement('span');
+    links.className = 'chat-sources';
+    links.setAttribute('role', 'group');
+    links.setAttribute('aria-label', 'Источники');
+    for (const source of sources) {
+      if (typeof source?.url !== 'string' || !source.url.startsWith('https://phasmophobia.wattle.wiki/wiki/')) continue;
+      const link = document.createElement('a');
+      link.href = source.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = source.title || 'Phasmophobia Wiki';
+      links.append(link);
+    }
+    if (links.childElementCount) message.append(links);
+  }
   transcript.append(message);
   scrollToLatest();
 }
@@ -168,17 +184,17 @@ async function ask(value) {
   input.value = '';
   appendMessage(question, true);
   const guideAnswer = answerFromGuide(question);
-  if (guideAnswer || !endpoint) {
+  if (!endpoint) {
     appendMessage(guideAnswer || 'Сейчас доступны только ответы из справочника. Спроси про улики призрака или где найти проклятый предмет на карте.');
     return;
   }
   busy = true;
   send.disabled = true;
-  status.textContent = Date.now() < readyUntil ? 'Готовлю ответ…' : 'Запускаю чат…';
+  status.textContent = Date.now() < readyUntil ? 'Проверяю источники…' : 'Запускаю чат…';
   status.hidden = false;
   try {
     if (!(await warmServer())) throw new Error('Chat is unavailable');
-    status.textContent = 'Готовлю ответ…';
+    status.textContent = 'Проверяю источники…';
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -188,14 +204,15 @@ async function ask(value) {
     });
     readyUntil = Date.now() + 8 * 60_000;
     if (!response.ok) {
-      appendMessage(response.status === 429 ? 'Бесплатная квота ИИ исчерпана. Ответы из справочника ещё доступны.' : 'ИИ временно недоступен. Ответы из справочника ещё доступны.');
+      const message = response.status === 429 ? 'Бесплатная квота ИИ исчерпана.' : 'Онлайн-поиск временно недоступен.';
+      appendMessage(guideAnswer ? `${message}\n\nИз справочника сайта\n${guideAnswer}` : message);
       return;
     }
-    const { answer } = await response.json();
+    const { answer, sources } = await response.json();
     if (typeof answer !== 'string' || !answer.trim()) throw new Error('Missing answer');
-    appendMessage(answer);
+    appendMessage(answer, false, sources);
   } catch {
-    appendMessage('Не получилось получить ответ от ИИ. Попробуй повторить вопрос позже.');
+    appendMessage(guideAnswer ? `Из справочника сайта\n${guideAnswer}` : 'Не получилось проверить источники. Попробуй повторить вопрос позже.');
   } finally {
     send.disabled = false;
     status.hidden = true;
@@ -214,6 +231,6 @@ examples.addEventListener('click', (event) => {
     ask(example.textContent);
   }
 });
-if (endpoint) mode.textContent = 'Справочник и ИИ · геймплей Phasmophobia';
+if (endpoint) mode.textContent = 'Геймплей Phasmophobia · ответы с источниками';
 chat.hidden = false;
 syncViewport();
