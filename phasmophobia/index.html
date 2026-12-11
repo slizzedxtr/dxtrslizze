@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080607">
-  <meta name="description" content="Справочник по Phasmophobia. Поэтажные планы, места появления проклятых предметов и фильтр всех призраков по уликам.">
+  <meta name="description" content="Справочник по Phasmophobia. Интерактивные карты, проклятые предметы, призраки и снаряжение всех тиров.">
   <link rel="canonical" href="https://whuberal.com/phasmophobia/">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./guide.css?v=4">
+  <link rel="stylesheet" href="./guide.css?v=5">
   <title>Phasmophobia — справочник охотника | Whuberal</title>
 </head>
 <body>
@@ -32,12 +32,12 @@
       <form class="global-search" id="global-search" role="search">
         <label class="visually-hidden" for="guide-search">Поиск по справочнику</label>
         <span class="search-icon" aria-hidden="true"></span>
-        <input class="search" type="search" id="guide-search" placeholder="Найти карту, предмет или призрака" autocomplete="off" aria-controls="guide-results">
+        <input class="search" type="search" id="guide-search" placeholder="Поиск по справочнику" autocomplete="off" aria-controls="guide-results">
         <div id="guide-results" class="guide-results" hidden></div>
         <p id="guide-search-status" class="visually-hidden" aria-live="polite"></p>
       </form>
       <nav class="guide-nav" aria-label="Разделы справочника">
-        <a href="#maps">Карты</a><a href="#items">Проклятые предметы</a><a href="#ghosts">Призраки</a>
+        <a href="#maps">Карты</a><a href="#items">Проклятые предметы</a><a href="#ghosts">Призраки</a><a href="#equipment">Снаряжение</a>
       </nav>
     </header>
     <div class="accordion">
@@ -70,6 +70,13 @@
           <div id="ghost-list" class="ghost-list"></div>
         </div>
       </details>
+      <details class="section" id="equipment" name="guide-section">
+        <summary><span class="section-icon" aria-hidden="true">⛭</span><span class="section-title">Снаряжение <small id="gear-count"></small></span><span class="chevron" aria-hidden="true"></span></summary>
+        <div class="section-body">
+          <div id="gear-list"></div>
+          <p class="gear-credit">Характеристики и изображения — <a href="https://phasmophobia.wattle.wiki/wiki/Equipment" target="_blank" rel="noopener">Phasmophobia Wiki</a>, <a href="https://phasmopedia.com/en/equipment/" target="_blank" rel="noopener">Phasmopedia</a>. Скриншоты поисковых рамок — <a href="https://dq7reimagined.com/phasmophobia-resonance/" target="_blank" rel="noopener">DQ7 Reimagined</a>.</p>
+        </div>
+      </details>
     </div>
     <noscript><p class="notice">Включите JavaScript, чтобы пользоваться картами, карточками и фильтром улик.</p></noscript>
   </main>
@@ -80,7 +87,7 @@
         <a href="https://phasmophobia.wattle.wiki/wiki/Phasmophobia_Wiki" target="_blank" rel="noopener">Phasmophobia Wiki</a>
         <a href="https://store.steampowered.com/news/app/739630/view/719049336226317374" target="_blank" rel="noopener">Обновление игры</a>
       </nav>
-      <p>© 2026 Whunx | l1beral</p>
+      <p>© 2026 Whunx | Onest</p>
     </div>
   </footer>
   <dialog id="item-dialog" class="item-dialog" aria-labelledby="dialog-title">
@@ -91,7 +98,7 @@
     </div>
     <div id="dialog-content" class="dialog-content"></div>
   </dialog>
-  <script type="importmap">{"imports":{"./items.js":"./items.js?v=3","./plans.js":"./plans.js?v=3"}}</script>
-  <script type="module" src="./guide.js?v=3"></script>
+  <script type="importmap">{"imports":{"./items.js":"./items.js?v=3","./plans.js":"./plans.js?v=5"}}</script>
+  <script type="module" src="./guide.js?v=5"></script>
 </body>
 </html>
