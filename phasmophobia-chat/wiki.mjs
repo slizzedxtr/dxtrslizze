@@ -1,5 +1,15 @@
 const wiki = 'https://phasmophobia.wattle.wiki';
 const wikiAPI = `${wiki}/api.php`;
+const googleAPI = 'https://serpapi.com/search.json';
+const searchDomains = ['phasmophobia.wattle.wiki', 'phasmopedia.com', 'kineticgames.co.uk', 'store.steampowered.com'];
+const articleURL = /^https:\/\/(?:phasmophobia\.wattle\.wiki\/wiki\/|(?:www\.)?phasmopedia\.com\/|(?:www\.)?kineticgames\.co\.uk\/news\/|store\.steampowered\.com\/news\/app\/739630(?:\/|$))/i;
+
+function safeLookups(queries) {
+  return [...new Set((Array.isArray(queries) ? queries : [])
+    .filter((query) => typeof query === 'string')
+    .map((query) => query.trim())
+    .filter((query) => /^[a-z0-9][a-z0-9 '’-]{1,75}$/i.test(query)))].slice(0, 2);
+}
 
 function tableRows(markup) {
   if (typeof markup !== 'string') return '';
@@ -37,10 +47,7 @@ function selectPassages(extract, lookups) {
 }
 
 export async function findWikiSources(queries, signal) {
-  const lookups = [...new Set((Array.isArray(queries) ? queries : [])
-    .filter((query) => typeof query === 'string')
-    .map((query) => query.trim())
-    .filter((query) => /^[a-z0-9][a-z0-9 '’-]{1,75}$/i.test(query)))].slice(0, 2);
+  const lookups = safeLookups(queries);
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(6500)]);
   const results = await Promise.allSettled(lookups.map(async (lookup) => {
     const url = new URL(wikiAPI);
@@ -64,4 +71,25 @@ export async function findWikiSources(queries, signal) {
     if (result.status === 'fulfilled' && result.value) sources.set(result.value.url, result.value);
   }
   return [...sources.values()];
+}
+
+export async function findGoogleSources(queries, key, signal) {
+  const lookups = safeLookups(queries);
+  if (!key || !lookups.length) return [];
+  const domains = searchDomains.map((domain) => `site:${domain}`).join(' OR ');
+  const url = new URL(googleAPI);
+  url.search = new URLSearchParams({
+    engine: 'google', q: `Phasmophobia ${lookups.join(' ')} (${domains})`,
+    api_key: key, hl: 'en',
+  });
+  try {
+    const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(6500)]), redirect: 'error' });
+    if (!response.ok) return [];
+    const { organic_results: results } = await response.json();
+    if (!Array.isArray(results)) return [];
+    return results.filter(({ link, snippet }) => typeof link === 'string' && articleURL.test(link) && typeof snippet === 'string' && snippet.trim())
+      .slice(0, 3).map(({ title, link, snippet }) => ({ title, url: link, text: snippet }));
+  } catch {
+    return [];
+  }
 }

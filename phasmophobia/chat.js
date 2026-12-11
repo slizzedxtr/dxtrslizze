@@ -16,6 +16,7 @@ const mode = chat.querySelector('.chat-mode');
 const endpoint = document.querySelector('meta[name="phasmo-chat-endpoint"]').content.trim();
 const healthURL = endpoint ? new URL('/health', endpoint) : null;
 const questions = [];
+const sourceURL = /^https:\/\/(?:phasmophobia\.wattle\.wiki\/wiki\/|(?:www\.)?phasmopedia\.com\/|(?:www\.)?kineticgames\.co\.uk\/news\/|store\.steampowered\.com\/news\/app\/739630(?:\/|$))/i;
 const viewport = window.visualViewport;
 const gap = 12;
 let position;
@@ -160,7 +161,7 @@ function appendMessage(text, own, sources = []) {
     links.setAttribute('role', 'group');
     links.setAttribute('aria-label', 'Источники');
     for (const source of sources) {
-      if (typeof source?.url !== 'string' || !source.url.startsWith('https://phasmophobia.wattle.wiki/wiki/')) continue;
+      if (typeof source?.url !== 'string' || !sourceURL.test(source.url)) continue;
       const link = document.createElement('a');
       link.href = source.url;
       link.target = '_blank';
