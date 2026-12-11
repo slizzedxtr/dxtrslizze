@@ -98,29 +98,21 @@ function setRoomLabel(drawing, room, name) {
 }
 
 function updateEdgefield(drawing, floor) {
-  if (floor === '1 этаж') {
+  if (floor === '2 этаж') {
     const rooms = {
-      utility: 'Подсобка', toilet: 'Туалет', kitchen: 'Кухня', living: 'Гостиная',
-      hallway: 'Коридор', dining: 'Столовая', garage: 'Гараж',
-    };
-    for (const [room, label] of Object.entries(rooms)) setRoomLabel(drawing, room, label);
-  } else if (floor === '2 этаж') {
-    const rooms = {
-      purple: 'Космическая|спальня', orange: 'Детская', green: 'Спальня|принцессы',
-      'small-blue': 'Кабинет', 'large-blue': 'Комната|Джоша', master: 'Хозяйская|спальня',
-      bathroom: 'Ванная', 'upstairs-hallway': 'Коридор',
+      purple: 'Space|Bedroom', orange: 'Nursery', green: 'Princess|Bedroom',
+      'small-blue': 'Office', 'large-blue': 'Gamer|Bedroom',
     };
     for (const [room, label] of Object.entries(rooms)) setRoomLabel(drawing, room, label);
   } else if (floor === 'Подвал') {
     // The December rework adds a locked office to the published basement outline.
-    setRoomLabel(drawing, 'basement', 'Подвал');
     drawing.querySelector('.pl-cuartos').append(svgNode('rect', { class: 'pl-cuarto', x: 0, y: 6.15, width: 4.55, height: 3.35 }));
     drawing.append(svgNode('path', { class: 'pl-paredes', d: 'M0 6.15h2.7m.9 0h.95V9.5' }));
     const office = svgNode('text', { class: 'pl-nombre', x: 2.28, y: 7.12, 'font-size': .53 });
     const top = svgNode('tspan', { x: 2.28 });
     const bottom = svgNode('tspan', { x: 2.28, dy: '.95em' });
-    top.textContent = 'Запертый';
-    bottom.textContent = 'кабинет';
+    top.textContent = 'Basement';
+    bottom.textContent = 'Office';
     office.append(top, bottom);
     drawing.append(office);
   }
