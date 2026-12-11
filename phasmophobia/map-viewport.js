@@ -163,6 +163,20 @@ export function createMapViewport(stage, controls) {
       if (resetPosition) reset();
       else fit();
     },
+    focusRoom(room) {
+      if (!room || !stage.clientWidth || !stage.clientHeight) return;
+      const bounds = room.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const box = stage.getBoundingClientRect();
+      const widthFactor = stage.clientWidth * .44 / bounds.width;
+      const heightFactor = stage.clientHeight * .44 / bounds.height;
+      const nextScale = clamp(scale * Math.min(widthFactor, heightFactor), minScale, 3.2);
+      const factor = nextScale / scale;
+      offsetX = (offsetX + box.left + box.width / 2 - bounds.left - bounds.width / 2) * factor;
+      offsetY = (offsetY + box.top + box.height / 2 - bounds.top - bounds.height / 2) * factor;
+      scale = nextScale;
+      paint();
+    },
     disconnect() { observer.disconnect(); },
   };
 }

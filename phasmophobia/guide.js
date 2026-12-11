@@ -1,23 +1,21 @@
 import { evidence, ghosts, matchingGhosts } from './ghosts.js';
 import { items, itemKeys } from './items.js';
 import { maps, itemLocation } from './maps.js';
-import { availableFloors, edgefieldNeedsOverlay, entranceIcon, loadPlans, planCredit, renderFloor } from './plans.js';
+import { availableFloors, availableRooms, edgefieldNeedsOverlay, entranceIcon, loadPlans, planCredit, renderFloor } from './plans.js';
 import { createMapViewport } from './map-viewport.js';
 import { equipment, renderEquipment } from './equipment.js';
+import { createRoomSearch, findSearchMatches, searchText } from './search.js';
 
 const get = (id) => document.getElementById(id);
 const mapSearch = get('map-search');
 const mapList = get('map-list');
 const mapDetail = get('map-detail');
 const dialog = get('item-dialog');
-const mapState = { map: maps[0], plan: null, floor: 0, variant: 0, showItems: true };
+const mapState = { map: maps[0], plan: null, floor: 0, variant: 0, showItems: true, room: null, rooms: [] };
 let mapViewport;
+let roomSearch;
 let dialogTrigger;
 let dialogPageTop = 0;
-
-function searchText(value) {
-  return value.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-}
 
 function textElement(tag, text, className) {
   const element = document.createElement(tag);
@@ -104,13 +102,47 @@ function renderSpots() {
 }
 
 function drawMap(resetPosition = false) {
-  const { map, plan, showItems, variant } = mapState;
+  const { map, plan, showItems, variant, room, floor } = mapState;
   if (!plan) return;
   const floors = availableFloors(map, plan, variant);
-  const active = floors[mapState.floor] ?? floors[0];
-  mapViewport.show(renderFloor({ map, floor: active, plans: plan, variant, showItems, open: showItem }), resetPosition);
-  const floorBar = get('floor-switch');
-  floorBar.querySelectorAll('button').forEach((button, index) => button.setAttribute('aria-pressed', String(index === mapState.floor)));
+  const active = floors[floor] ?? floors[0];
+  const drawing = renderFloor({ map, floor: active, plans: plan, variant, showItems, open: showItem, room: room?.floorIndex === floor ? room : null });
+  mapViewport.show(drawing, resetPosition);
+  get('floor-switch').querySelectorAll('button').forEach((button, index) => button.setAttribute('aria-pressed', String(index === floor)));
+}
+
+function updateLayer(resetPosition = false) {
+  get('show-rooms').setAttribute('aria-pressed', String(!mapState.showItems));
+  get('show-items').setAttribute('aria-pressed', String(mapState.showItems));
+  get('item-legend').hidden = !mapState.showItems;
+  renderSpots();
+  drawMap(resetPosition);
+}
+
+function syncRoomSearch() {
+  const { map, plan, variant } = mapState;
+  mapState.rooms = availableRooms(map, plan, variant)
+    .map((room) => ({ ...room, names: [room.title, room.alias].filter(Boolean).map(searchText) }));
+  get('room-search').hidden = !mapState.rooms.length;
+  roomSearch.setRooms(mapState.rooms);
+  roomSearch.showSelection(null);
+  if (document.activeElement === searchInput) renderSearch();
+}
+
+function showRoom(room) {
+  if (!mapState.rooms.includes(room)) return;
+  Object.assign(mapState, { room, floor: room.floorIndex, showItems: false });
+  roomSearch.showSelection(room);
+  updateLayer(true);
+  const stage = get('plan-stage');
+  mapViewport.focusRoom(stage.querySelector('.pl-cuarto.is-room-highlight'));
+  stage.focus({ preventScroll: true });
+  get('plan-box').scrollIntoView({ block: 'nearest' });
+}
+
+function clearRoom() {
+  mapState.room = null;
+  roomSearch.showSelection(null);
 }
 
 function syncFloors() {
@@ -123,6 +155,7 @@ function syncFloors() {
     button.onclick = () => {
       if (index === mapState.floor) return;
       mapState.floor = index;
+      clearRoom();
       drawMap(true);
     };
     return button;
@@ -132,7 +165,7 @@ function syncFloors() {
 
 async function setMap(map) {
   mapViewport?.disconnect();
-  Object.assign(mapState, { map, plan: null, floor: 0, variant: 0 });
+  Object.assign(mapState, { map, plan: null, floor: 0, variant: 0, room: null, rooms: [] });
   mapList.querySelectorAll('.map-choice').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.map === map.id)));
 
   const [creditUrl, creditLabel, markerSource] = planCredit(map);
@@ -149,7 +182,21 @@ async function setMap(map) {
       <button type="button" class="pill" id="show-items">Проклятые предметы</button>
     </div>
     ${map.variants?.length ? `<label class="variant-switch">Открытая зона <select id="open-zone">${map.variants.map((name, i) => `<option value="${i}">${name}</option>`).join('')}</select></label>` : ''}
-    <div class="plan-box">
+    <div class="plan-box" id="plan-box">
+      <form class="room-search" id="room-search" role="search" aria-label="Комнаты выбранной карты" hidden>
+        <div class="room-search-field">
+          <label class="visually-hidden" for="room-query">Найти комнату</label>
+          <span class="search-icon" aria-hidden="true"></span>
+          <input class="search" id="room-query" type="search" placeholder="Найти комнату" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="room-results">
+          <ul class="guide-results room-results" id="room-results" role="listbox" aria-label="Найденные комнаты" hidden></ul>
+          <p class="guide-results room-search-empty" hidden>${map.base ? 'Комната не найдена в открытой зоне.' : 'Комната на этой карте не найдена.'}</p>
+        </div>
+        <p class="visually-hidden" role="status"></p>
+        <div class="room-selection" hidden>
+          <span><strong></strong><small></small></span>
+          <button class="pill" type="button" aria-label="Снять подсветку комнаты" title="Снять подсветку">×</button>
+        </div>
+      </form>
       <div class="plan-tools" id="plan-tools" hidden>
         <div class="floor-switch" id="floor-switch" aria-label="Этажи"></div>
         <div class="zoom-controls" aria-label="Масштаб">
@@ -170,19 +217,19 @@ async function setMap(map) {
 
   get('entrance-legend').prepend(entranceIcon());
 
-  function updateLayer() {
-    get('show-rooms').setAttribute('aria-pressed', String(!mapState.showItems));
-    get('show-items').setAttribute('aria-pressed', String(mapState.showItems));
-    get('item-legend').hidden = !mapState.showItems;
-    renderSpots();
+  roomSearch = createRoomSearch(get('room-search'), showRoom, () => {
+    clearRoom();
     drawMap();
-  }
+  });
 
   get('show-rooms').onclick = () => { mapState.showItems = false; updateLayer(); };
   get('show-items').onclick = () => { mapState.showItems = true; updateLayer(); };
   get('open-zone')?.addEventListener('change', (event) => {
-    Object.assign(mapState, { variant: Number(event.target.value), floor: 0 });
-    if (mapState.plan) syncFloors();
+    Object.assign(mapState, { variant: Number(event.target.value), floor: 0, room: null });
+    if (mapState.plan) {
+      syncRoomSearch();
+      syncFloors();
+    }
     renderSpots();
   });
   updateLayer();
@@ -196,6 +243,7 @@ async function setMap(map) {
     get('plan-tools').hidden = false;
     get('plan-legend').hidden = false;
     get('edgefield-overlay-note').hidden = !edgefieldNeedsOverlay(map, plan);
+    syncRoomSearch();
     syncFloors();
   } catch {
     if (stage.isConnected) stage.replaceChildren(textElement('p', 'План временно недоступен. Откройте источник по ссылке ниже. Места появления по-прежнему можно искать в списке предметов.', 'plan-status'));
@@ -292,10 +340,9 @@ function renderSearch() {
     return;
   }
 
-  const words = query.split(' ');
-  const matches = searchIndex.filter(({ names }) => words.every((word) => names.some((name) => name.includes(word))));
-  const rank = ({ names }) => names.includes(query) ? 0 : names.some((name) => name.startsWith(query)) ? 1 : 2;
-  searchMatches = matches.sort((first, second) => rank(first) - rank(second)).slice(0, 8);
+  const roomEntries = mapState.rooms.map((room) => ({ section: 'maps', category: `Комната · ${room.floorLabel}`, title: room.title, names: room.names, room }));
+  const matches = findSearchMatches([...searchIndex, ...roomEntries], query);
+  searchMatches = matches.slice(0, 8);
   if (searchMatches.length === 0) {
     searchResults.append(textElement('p', 'Ничего не найдено.', 'notice'));
     searchStatus.textContent = 'Ничего не найдено.';
@@ -316,6 +363,10 @@ function openSearchResult(entry) {
   if (!entry) return;
   searchResults.hidden = true;
   openSection(`#${entry.section}`);
+  if (entry.room) {
+    showRoom(entry.room);
+    return;
+  }
   if (entry.map) {
     if (mapSearch.value) {
       mapSearch.value = '';
