@@ -424,3 +424,10 @@ searchForm.addEventListener('keydown', (event) => {
 document.addEventListener('pointerdown', (event) => {
   if (!searchForm.contains(event.target)) searchResults.hidden = true;
 });
+
+get('close-sections').addEventListener('click', () => {
+  const openDetails = document.querySelectorAll('#guide details[open]');
+  for (const details of openDetails) details.open = false;
+  searchResults.hidden = true;
+  get('section-status').textContent = openDetails.length ? 'Все вкладки закрыты.' : 'Все вкладки уже закрыты.';
+});

@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./guide.css?v=8">
+  <link rel="stylesheet" href="./guide.css?v=9">
+  <meta name="phasmo-chat-endpoint" content="">
   <title>Phasmophobia — справочник охотника | Whuberal</title>
 </head>
 <body>
@@ -29,6 +30,8 @@
         <p class="hero-description">Справочник охотника</p>
         <a class="version" href="https://store.steampowered.com/news/app/739630/view/719049336226317374" target="_blank" rel="noopener">v0.21.0.0</a>
       </div>
+    </header>
+    <div class="guide-toolbar">
       <form class="global-search" id="global-search" role="search">
         <label class="visually-hidden" for="guide-search">Поиск по справочнику</label>
         <span class="search-icon" aria-hidden="true"></span>
@@ -36,10 +39,12 @@
         <div id="guide-results" class="guide-results" hidden></div>
         <p id="guide-search-status" class="visually-hidden" aria-live="polite"></p>
       </form>
-      <nav class="guide-nav" aria-label="Разделы справочника">
-        <a href="#maps">Карты</a><a href="#items">Проклятые предметы</a><a href="#ghosts">Призраки</a><a href="#equipment">Снаряжение</a>
-      </nav>
-    </header>
+      <button type="button" class="pill" id="close-sections">Закрыть вкладки</button>
+      <span id="section-status" class="visually-hidden" role="status"></span>
+    </div>
+    <nav class="guide-nav" aria-label="Разделы справочника">
+      <a href="#maps">Карты</a><a href="#items">Проклятые предметы</a><a href="#ghosts">Призраки</a><a href="#equipment">Снаряжение</a>
+    </nav>
     <div class="accordion">
       <details class="section" id="maps" name="guide-section" open>
         <summary><span class="section-icon" aria-hidden="true">⌖</span><span class="section-title">Карты <small id="map-count"></small></span><span class="chevron" aria-hidden="true"></span></summary>
@@ -98,7 +103,34 @@
     </div>
     <div id="dialog-content" class="dialog-content"></div>
   </dialog>
+  <aside class="guide-chat" id="guide-chat" aria-label="Чат по Phasmophobia" hidden>
+    <button class="chat-launch" type="button" aria-controls="chat-panel" aria-expanded="false">
+      <span class="chat-icon" aria-hidden="true"></span> Чат по игре
+    </button>
+    <section class="chat-panel" id="chat-panel" aria-labelledby="chat-title" hidden>
+      <header class="chat-head">
+        <button class="chat-grip" type="button" aria-label="Переместить чат стрелками" title="Перетащить окно"><span aria-hidden="true">⠿</span></button>
+        <h2 id="chat-title">Чат по Phasmophobia</h2>
+        <button class="chat-minimize" type="button" aria-label="Свернуть чат" title="Свернуть чат">−</button>
+      </header>
+      <div class="chat-transcript" role="log" aria-label="Сообщения чата">
+        <p class="chat-intro">Спроси про призраков, улики, карты или снаряжение.</p>
+        <div class="chat-examples">
+          <button class="pill" type="button">Какие улики у Ханту?</button>
+          <button class="pill" type="button">Где Таро на Edgefield?</button>
+        </div>
+      </div>
+      <p class="chat-status" role="status" hidden></p>
+      <form class="chat-form">
+        <label class="visually-hidden" for="chat-question">Вопрос по игре</label>
+        <input type="text" class="search" id="chat-question" maxlength="600" placeholder="Вопрос по игре" required autocomplete="off" enterkeyhint="send">
+        <button type="submit" class="pill">Отправить</button>
+      </form>
+      <p class="chat-mode">Ответы из справочника</p>
+    </section>
+  </aside>
   <script type="importmap">{"imports":{"./items.js":"./items.js?v=3","./plans.js":"./plans.js?v=8","./map-viewport.js":"./map-viewport.js?v=8","./search.js":"./search.js?v=8"}}</script>
-  <script type="module" src="./guide.js?v=8"></script>
+  <script type="module" src="./guide.js?v=9"></script>
+  <script type="module" src="./chat.js?v=9"></script>
 </body>
 </html>
