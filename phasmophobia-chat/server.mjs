@@ -8,6 +8,7 @@ const knowledgeModel = 'openai/gpt-oss-120b';
 const apiKey = process.env.GROQ_API_KEY;
 const geminiKey = process.env.GEMINI_API_KEY;
 const geminiModel = 'gemini-3.8-flash';
+const geminiScopeModel = 'gemini-3.5-flash-lite';
 const googleKeys = {
   serperKey: process.env.SERPER_API_KEY,
   serpApiKey: process.env.SERPAPI_API_KEY,
@@ -21,6 +22,8 @@ const mechanicsNotes = [
   {
     match: /престиж|\bprestige\b/i,
     lookup: 'Experience',
+    searchTerm: 'Prestige',
+    confirmedBy: { path: 'Experience', match: /wipe out their level, money, and equipment/i },
     question: /^(?:что (?:именно )?сбрасывается при престиже|как работает престиж)(?: в (?:phasmophobia|фазмафобии))?[?!.]*$/i,
     // https://phasmophobia.wattle.wiki/wiki/Experience
     text: 'Престиж доступен с уровня 100. При переходе сбрасываются уровень, игровые деньги и снаряжение, включая открытые тиры. Игрок получает новый значок и титул для удостоверения.',
@@ -28,6 +31,8 @@ const mechanicsNotes = [
   {
     match: /(?:0|ноль|нул[её]м|без)\s+улик|\b(?:zero|0|no) evidence\b/i,
     lookup: 'Evidence',
+    searchTerm: 'The Mimic',
+    confirmedBy: { path: 'Evidence', match: /always present even when/i },
     question: /^как (?:правильно )?(?:играть|проходить) (?:в режиме с |на )?(?:0|нул[её]м|без) улик(?:ами)?(?: в (?:phasmophobia|фазмафобии))?[?!.]*$/i,
     // https://phasmophobia.wattle.wiki/wiki/Evidence
     text: 'При 0 уликах в настройках сложности стандартные улики отключены. Определяй призрака по поведению: слушай темп шагов и его изменения во время охоты, проверяй характерные способности и условия начала охоты. Дополнительные призрачные огоньки Мимика появляются даже при 0 уликах.',
@@ -35,6 +40,7 @@ const mechanicsNotes = [
   {
     match: /после смерти|возрожден|воскрес|мёртвый игрок|мертвый игрок|\b(?:revive|after death)\b/i,
     lookup: 'Death',
+    searchTerm: 'Observer',
     confirmedBy: { path: 'Death', match: /Observers cannot pick up or interact with equipment/i },
     question: /^что (?:(?:я )?могу делать|можно делать|делать|происходит) после смерти(?: персонажа| игрока)?(?: в (?:phasmophobia|фазмафобии))?[?!.]*$/i,
     // https://phasmophobia.wattle.wiki/wiki/Death
@@ -43,6 +49,7 @@ const mechanicsNotes = [
   {
     match: /потер[яюеи]\s+предметов|\blose items\b/i,
     lookup: 'Custom Difficulty',
+    searchTerm: 'Lose items',
     confirmedBy: { path: 'Difficulty/Custom', match: /Lose items and consumables[^\n]*Rewards are clamped to 0\.00x/i },
     question: /^как (?:работает|действует) (?:параметр |настройка )?«?потер[яи] предметов»?(?: в пользовательской сложности)?[?!.]*$/i,
     text: 'Если в пользовательской сложности выключить «Потерю предметов и расходников», снаряжение сохраняется после смерти. Множитель награды за контракт при этом становится 0×. При включённой потере действуют обычные правила потери снаряжения.',
@@ -127,7 +134,9 @@ async function readPayload(request) {
 }
 
 async function requestGemini(system, input, schema, maxTokens, signal) {
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`, {
+  const isScope = schema === scopeSchema;
+  const modelId = isScope ? geminiScopeModel : geminiModel;
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`, {
     method: 'POST',
     headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' },
     signal,
@@ -137,7 +146,7 @@ async function requestGemini(system, input, schema, maxTokens, signal) {
       generationConfig: {
         responseMimeType: 'application/json',
         responseJsonSchema: schema.schema,
-        thinkingConfig: { thinkingLevel: 'low' },
+        thinkingConfig: { thinkingLevel: isScope ? 'minimal' : 'low' },
         maxOutputTokens: maxTokens + 550,
       },
     }),
@@ -177,13 +186,15 @@ async function requestModel(system, input, schema, maxTokens, signal, modelId = 
 async function askModel(question, previous, guideAnswer) {
   const input = { question, previous };
   const fallback = { answer: guideAnswer ? `Из справочника сайта\n${guideAnswer}` : noAnswer };
-  const signal = AbortSignal.timeout(25000);
-  const scope = await requestModel(scopeInstructions, input, scopeSchema, 420, signal);
+  const signal = AbortSignal.timeout(39000);
+  const notes = mechanicsNotes.filter(({ match }) => match.test(question));
+  const known = notes.find(({ question: pattern }) => pattern.test(question));
+  const scope = known ? { kind: 'gameplay', lookups: [known.searchTerm] }
+    : await requestModel(scopeInstructions, input, scopeSchema, 420, signal);
   if (scope === null) return null;
   if (scope?.kind === 'out_of_scope') return { answer: offTopic };
   if (scope?.kind !== 'gameplay') return fallback;
 
-  const notes = mechanicsNotes.filter(({ match }) => match.test(question));
   const lookups = Array.isArray(scope.lookups) ? scope.lookups : [];
   const queries = [...notes.map(({ lookup }) => lookup), ...lookups];
   const [googlePages, wikiPages] = await Promise.all([
@@ -193,16 +204,22 @@ async function askModel(question, previous, guideAnswer) {
   const pages = [...wikiPages, ...googlePages.filter(({ url }) => !wikiPages.some((page) => page.url === url))].slice(0, 4);
   if (!pages.length) return fallback;
   const links = pages.map(({ title, url }) => ({ title, url }));
-  const approved = notes.find(({ question: pattern, confirmedBy }) => confirmedBy && pattern.test(question)
-    && pages.some(({ url, text }) => url.endsWith(`/wiki/${confirmedBy.path}`) && confirmedBy.match.test(text)));
-  if (approved) {
-    return { answer: approved.text, sources: links.filter(({ url }) => url.endsWith(`/wiki/${approved.confirmedBy.path}`)) };
+  if (known?.confirmedBy) {
+    const { path, match } = known.confirmedBy;
+    const confirmed = pages.find(({ url, text }) => url.endsWith(`/wiki/${path}`) && match.test(text));
+    if (confirmed) return { answer: known.text, sources: [{ title: confirmed.title, url: confirmed.url }] };
   }
   const articles = { answer: `${fallback.answer}\n\nМатериалы по запросу`, sources: links };
   const wiki = pages.map(({ title, text }, id) => ({ id, title, text }));
   const guide = [referenceFor([question, ...previous.toReversed()].join('\n')), ...notes.map(({ text }) => text)]
     .filter(Boolean).join('\n\n').slice(0, 2400);
-  const result = await requestModel(instructions, { ...input, guide, wiki }, replySchema, 750, signal, knowledgeModel);
+  let result;
+  try {
+    result = await requestModel(instructions, { ...input, guide, wiki }, replySchema, 750, signal, knowledgeModel);
+  } catch (error) {
+    console.warn('Chat generation failed with retrieved sources:', error.name, error.message);
+    return articles;
+  }
   if (result === null) return null;
   if (result?.kind === 'out_of_scope') return { answer: offTopic };
   if (result?.kind !== 'answer' || typeof result.answer !== 'string' || !result.answer.trim() || !Array.isArray(result.evidence)) return articles;
