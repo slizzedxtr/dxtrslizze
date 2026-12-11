@@ -14,6 +14,7 @@ const send = form.querySelector('button');
 const status = chat.querySelector('.chat-status');
 const mode = chat.querySelector('.chat-mode');
 const endpoint = document.querySelector('meta[name="phasmo-chat-endpoint"]').content.trim();
+const healthURL = endpoint ? new URL('/health', endpoint) : null;
 const questions = [];
 const viewport = window.visualViewport;
 const gap = 12;
@@ -21,6 +22,8 @@ let position;
 let drag;
 let suppressLaunch = false;
 let busy = false;
+let readyUntil = 0;
+let warmRequest;
 
 function keepOnScreen(left, top) {
   const width = viewport?.width ?? window.innerWidth;
@@ -45,6 +48,31 @@ function scrollToLatest() {
   transcript.scrollTop = transcript.scrollHeight;
 }
 
+async function waitForServer() {
+  const deadline = Date.now() + 85000;
+  while (Date.now() < deadline) {
+    try {
+      const health = await fetch(healthURL, {
+        credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(Math.max(1, Math.min(15000, deadline - Date.now()))),
+      });
+      if (health.ok && (await health.json()).status === 'ok') {
+        readyUntil = Date.now() + 8 * 60_000;
+        return true;
+      }
+    } catch {
+      // Render may return its loading page until the sleeping instance starts.
+    }
+    if (Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 3500));
+  }
+  return false;
+}
+
+function warmServer() {
+  if (Date.now() < readyUntil) return Promise.resolve(true);
+  warmRequest ??= waitForServer().finally(() => { warmRequest = null; });
+  return warmRequest;
+}
+
 function toggle(open) {
   const previous = chat.getBoundingClientRect();
   launch.hidden = open;
@@ -55,7 +83,10 @@ function toggle(open) {
     const current = chat.getBoundingClientRect();
     keepOnScreen(previous.right - current.width, previous.bottom - current.height);
   }
-  if (open) scrollToLatest();
+  if (open) {
+    scrollToLatest();
+    if (healthURL) void warmServer();
+  }
   (open ? minimize : launch).focus({ preventScroll: true });
 }
 
@@ -143,16 +174,19 @@ async function ask(value) {
   }
   busy = true;
   send.disabled = true;
-  status.textContent = 'Готовлю ответ…';
+  status.textContent = Date.now() < readyUntil ? 'Готовлю ответ…' : 'Запускаю чат…';
   status.hidden = false;
   try {
+    if (!(await warmServer())) throw new Error('Chat is unavailable');
+    status.textContent = 'Готовлю ответ…';
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'omit',
       body: JSON.stringify({ question, previousQuestions }),
-      signal: AbortSignal.timeout(75000),
+      signal: AbortSignal.timeout(30000),
     });
+    readyUntil = Date.now() + 8 * 60_000;
     if (!response.ok) {
       appendMessage(response.status === 429 ? 'Бесплатная квота ИИ исчерпана. Ответы из справочника ещё доступны.' : 'ИИ временно недоступен. Попробуй уточнить название карты, призрака или предмета.');
       return;
