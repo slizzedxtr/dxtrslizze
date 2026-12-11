@@ -1,15 +1,39 @@
 const wiki = 'https://phasmophobia.wattle.wiki';
 const wikiAPI = `${wiki}/api.php`;
 
-function selectPassages(extract, keywords) {
-  const paragraphs = extract.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
-  const matches = paragraphs.map((paragraph, index) => {
-    const text = paragraph.toLowerCase();
-    const score = keywords.filter((keyword) => text.includes(keyword)).length;
+function tableRows(markup) {
+  if (typeof markup !== 'string') return '';
+  const tables = markup.match(/^\{\|[\s\S]*?^\|\}/gm) ?? [];
+  return tables.flatMap((table) => table.split(/^\|[-}][^\n]*$/m).map((row) => {
+    const cells = row.split('\n').filter((line) => /^[!|][^+\n-]/.test(line));
+    return cells.map((cell) => cell.slice(1).trim().replace(/^[\w-]+\s*=\s*[^|]*\|\s*/, ''))
+      .join(' | ').replace(/\[\[(?:[^\[\]|]+\|)?([^\[\]]+)\]\]/g, '$1')
+      .replace(/<[^>]+>|'{2,5}/g, '').trim();
+  })).filter(Boolean).join('\n');
+}
+
+function selectPassages(extract, lookups) {
+  const phrases = lookups.map((lookup) => lookup.toLowerCase());
+  const keywords = [...new Set(phrases.join(' ').split(/[^a-z0-9]+/).filter((term) => term.length > 2))];
+  const lines = extract.split(/\n+/).flatMap((line) => line.trim().match(/.{1,520}(?:\s+|$)|.{1,520}/gu) ?? [])
+    .map((line) => line.trim()).filter(Boolean);
+  const matches = lines.map((line, index) => {
+    const text = line.toLowerCase();
+    const score = phrases.filter((phrase) => text.includes(phrase)).length * 5
+      + keywords.filter((keyword) => text.includes(keyword)).length;
     return { index, score };
-  }).sort((a, b) => b.score - a.score).slice(0, 6);
-  const selected = [...new Set([0, ...matches.map(({ index }) => index)])].sort((a, b) => a - b);
-  return selected.map((index) => paragraphs[index]?.slice(0, 850)).filter(Boolean).join('\n\n').slice(0, 4300);
+  }).sort((a, b) => b.score - a.score).slice(0, 8);
+  const selected = new Set();
+  let size = 0;
+  const candidates = [0, ...matches.flatMap(({ index }) => [index, index + 1, index - 1])];
+  for (const index of candidates) {
+    const line = lines[index];
+    if (!line || selected.has(index) || size + line.length + 1 > 4300) continue;
+    selected.add(index);
+    size += line.length + 1;
+  }
+  const ordered = [...selected].sort((a, b) => a - b);
+  return ordered.map((index) => lines[index]).join('\n');
 }
 
 export async function findWikiSources(queries, signal) {
@@ -17,13 +41,13 @@ export async function findWikiSources(queries, signal) {
     .filter((query) => typeof query === 'string')
     .map((query) => query.trim())
     .filter((query) => /^[a-z0-9][a-z0-9 '’-]{1,75}$/i.test(query)))].slice(0, 2);
-  const keywords = lookups.join(' ').toLowerCase().split(/[^a-z0-9]+/).filter((term) => term.length > 2);
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(6500)]);
   const results = await Promise.allSettled(lookups.map(async (lookup) => {
     const url = new URL(wikiAPI);
     url.search = new URLSearchParams({
       action: 'query', format: 'json', formatversion: '2', generator: 'search', gsrsearch: lookup,
-      gsrnamespace: '0', gsrlimit: '1', prop: 'extracts|info', explaintext: '1', inprop: 'url',
+      gsrnamespace: '0', gsrlimit: '1', prop: 'extracts|info|revisions', explaintext: '1', inprop: 'url',
+      rvprop: 'content', rvslots: 'main',
     });
     const response = await fetch(url, { signal: timeout, redirect: 'error', headers: { 'User-Agent': 'WhuberalPhasmophobiaGuide/1.0 (+https://whuberal.com/phasmophobia/)' } });
     if (!response.ok) throw new Error(`Wiki returned ${response.status}`);
@@ -32,7 +56,7 @@ export async function findWikiSources(queries, signal) {
     return {
       title: page.title,
       url: page.fullurl,
-      text: selectPassages(page.extract, keywords),
+      text: selectPassages([page.extract, tableRows(page.revisions?.[0]?.slots?.main?.content)].join('\n'), lookups),
     };
   }));
   const sources = new Map();
