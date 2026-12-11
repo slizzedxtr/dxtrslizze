@@ -18,7 +18,11 @@ const mapAliases = {
 const matchText = (value) => searchText(value.replace(/['’]/g, ''));
 const contractBasics = 'Для первого контракта выбери небольшую карту, например 6 Tanglewood Drive, и сложность «Любитель». В лобби карту выбирают на доске контрактов. В фургоне проверь задачи, возьми ключ у клавиатуры и снаряжение. Найди комнату с активностью, отмечай улики в журнале, а перед отъездом отдельно выбери предполагаемый тип призрака.';
 const contractTopic = /контракт|расследован|\bcontract\b|\binvestigation\b/i;
-const isFirstContract = (question) => contractTopic.test(question) && /перв|нович|начат|старт|beginner|first|start/i.test(question);
+const firstContractQuestions = new Set(
+  ['как начать первый контракт', 'как новичку начать первый контракт', 'how do i start my first contract'].map(matchText),
+);
+const locationPrefixes = ['где найти', 'где', 'where is'].map(matchText).join('|');
+const locationQuestion = new RegExp(`^(?:${locationPrefixes}) (.+?) (?:на|в|on|in) (.+)$`);
 
 const ghostEntries = ghosts.map((ghost) => ({
   names: [ghost.russian, ghost.name],
@@ -55,22 +59,33 @@ function describeLocation(map, key) {
 }
 
 export function answerFromGuide(question) {
-  const map = matchEntries(mapEntries, question)[0]?.map;
-  const item = matchEntries(itemEntries, question)[0];
-  const wantsLocation = /\bwhere\b|где|найти|лежит|спавн|локаци/i.test(question) && !/вопрос|спрос|зада(й|ть)|кость|рассуд/i.test(question);
-  if (map && item && wantsLocation) return `${items[item.key].name} · ${map.name}\n${describeLocation(map, item.key)}`;
-  if (item && wantsLocation) return 'Укажи карту. Один и тот же проклятый предмет лежит в разных местах на разных локациях.';
-  if (isFirstContract(question) && !map && !item) return contractBasics;
-  const matchedGhosts = matchEntries(ghostEntries, question).slice(0, 2);
-  if (matchedGhosts.length) return matchedGhosts.map(({ text }) => text).join('\n\n');
-  if (item) {
-    const detail = item.key === 'ouija' && /вопрос|кость|рассуд|question/i.test(question) ? item.details?.split('\n').slice(0, 4).join('\n') : '';
-    return [item.text, detail].filter(Boolean).join('\n\n');
+  const query = matchText(question);
+  if (firstContractQuestions.has(query)) return contractBasics;
+
+  const location = locationQuestion.exec(query);
+  if (location) {
+    const [, itemName, mapName] = location;
+    const item = itemEntries.find((entry) => matchesQuestion(entry, itemName));
+    const map = mapEntries.find((entry) => matchesQuestion(entry, mapName))?.map;
+    if (map && item) return `${items[item.key].name} · ${map.name}\n${describeLocation(map, item.key)}`;
   }
+
+  const ghost = matchEntries(ghostEntries, question)[0];
+  if (matchesQuestion(ghost, query, ['какие улики у', 'улики', 'what is the evidence for'])) return ghost.text;
+  const item = matchEntries(itemEntries, question)[0];
+  if (matchesQuestion(item, query, ['что такое', 'что делает', 'как работает'])) return item.text;
   const gear = matchEntries(gearEntries, question)[0];
-  if (gear) return gear.text;
-  if (map) return `${map.name}\n${map.description}`;
+  if (matchesQuestion(gear, query, ['что такое', 'что делает', 'как работает'])) return gear.text;
+  const map = matchEntries(mapEntries, question)[0];
+  if (matchesQuestion(map, query, ['расскажи про', 'что за карта'])) return map.text;
   return '';
+}
+
+function matchesQuestion(entry, query, prefixes = []) {
+  return entry?.names.some((name) => {
+    const label = matchText(name);
+    return query === label || prefixes.some((prefix) => query === `${matchText(prefix)} ${label}`);
+  });
 }
 
 export function referenceFor(question) {
