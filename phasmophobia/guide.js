@@ -1,19 +1,19 @@
 import { evidence, ghosts, matchingGhosts } from './ghosts.js';
 import { items, itemKeys } from './items.js';
 import { maps, itemLocation } from './maps.js';
-import { availableFloors, availableRooms, edgefieldNeedsOverlay, entranceIcon, loadPlans, planCredit, renderFloor } from './plans.js';
+import { availableFloors, availableMapTargets, edgefieldNeedsOverlay, entranceIcon, loadPlans, planCredit, renderFloor } from './plans.js';
 import { createMapViewport } from './map-viewport.js';
 import { equipment, renderEquipment } from './equipment.js';
-import { createRoomSearch, findSearchMatches, searchText } from './search.js';
+import { createMapSearch, findSearchMatches, searchText } from './search.js';
 
 const get = (id) => document.getElementById(id);
 const mapSearch = get('map-search');
 const mapList = get('map-list');
 const mapDetail = get('map-detail');
 const dialog = get('item-dialog');
-const mapState = { map: maps[0], plan: null, floor: 0, variant: 0, showItems: true, room: null, rooms: [] };
+const mapState = { map: maps[0], plan: null, floor: 0, variant: 0, showItems: true, selection: null, targets: [] };
 let mapViewport;
-let roomSearch;
+let planSearch;
 let dialogTrigger;
 let dialogPageTop = 0;
 
@@ -102,11 +102,11 @@ function renderSpots() {
 }
 
 function drawMap(resetPosition = false) {
-  const { map, plan, showItems, variant, room, floor } = mapState;
+  const { map, plan, showItems, variant, selection, floor } = mapState;
   if (!plan) return;
   const floors = availableFloors(map, plan, variant);
   const active = floors[floor] ?? floors[0];
-  const drawing = renderFloor({ map, floor: active, plans: plan, variant, showItems, open: showItem, room: room?.floorIndex === floor ? room : null });
+  const drawing = renderFloor({ map, floor: active, plans: plan, variant, showItems, open: showItem, selection });
   mapViewport.show(drawing, resetPosition);
   get('floor-switch').querySelectorAll('button').forEach((button, index) => button.setAttribute('aria-pressed', String(index === floor)));
 }
@@ -119,30 +119,32 @@ function updateLayer(resetPosition = false) {
   drawMap(resetPosition);
 }
 
-function syncRoomSearch() {
+function syncMapSearch() {
   const { map, plan, variant } = mapState;
-  mapState.rooms = availableRooms(map, plan, variant)
-    .map((room) => ({ ...room, names: [room.title, room.alias].filter(Boolean).map(searchText) }));
-  get('room-search').hidden = !mapState.rooms.length;
-  roomSearch.setRooms(mapState.rooms);
-  roomSearch.showSelection(null);
+  mapState.targets = availableMapTargets(map, plan, variant)
+    .map((target) => ({ ...target, names: [target.title, target.alias].filter(Boolean).map(searchText) }));
+  get('plan-search').hidden = !mapState.targets.length;
+  planSearch.setTargets(mapState.targets);
+  planSearch.showSelection(null);
   if (document.activeElement === searchInput) renderSearch();
 }
 
-function showRoom(room) {
-  if (!mapState.rooms.includes(room)) return;
-  Object.assign(mapState, { room, floor: room.floorIndex, showItems: false });
-  roomSearch.showSelection(room);
+function showMapTarget(target) {
+  if (!mapState.targets.includes(target)) return;
+  const isItem = target.kind === 'item';
+  Object.assign(mapState, { selection: target, floor: target.floorIndex, showItems: isItem });
+  planSearch.showSelection(target);
   updateLayer(true);
   const stage = get('plan-stage');
-  mapViewport.focusRoom(stage.querySelector('.pl-cuarto.is-room-highlight'));
+  if (isItem) mapViewport.focusTarget(stage.querySelector('.is-item-highlight circle'), 42);
+  else mapViewport.focusTarget(stage.querySelector('.pl-cuarto.is-room-highlight'));
   stage.focus({ preventScroll: true });
   get('plan-box').scrollIntoView({ block: 'nearest' });
 }
 
-function clearRoom() {
-  mapState.room = null;
-  roomSearch.showSelection(null);
+function clearMapSelection() {
+  mapState.selection = null;
+  planSearch.showSelection(null);
 }
 
 function syncFloors() {
@@ -155,7 +157,7 @@ function syncFloors() {
     button.onclick = () => {
       if (index === mapState.floor) return;
       mapState.floor = index;
-      clearRoom();
+      clearMapSelection();
       drawMap(true);
     };
     return button;
@@ -165,7 +167,7 @@ function syncFloors() {
 
 async function setMap(map) {
   mapViewport?.disconnect();
-  Object.assign(mapState, { map, plan: null, floor: 0, variant: 0, room: null, rooms: [] });
+  Object.assign(mapState, { map, plan: null, floor: 0, variant: 0, selection: null, targets: [] });
   mapList.querySelectorAll('.map-choice').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.map === map.id)));
 
   const [creditUrl, creditLabel, markerSource] = planCredit(map);
@@ -183,18 +185,19 @@ async function setMap(map) {
     </div>
     ${map.variants?.length ? `<label class="variant-switch">Открытая зона <select id="open-zone">${map.variants.map((name, i) => `<option value="${i}">${name}</option>`).join('')}</select></label>` : ''}
     <div class="plan-box" id="plan-box">
-      <form class="room-search" id="room-search" role="search" aria-label="Комнаты выбранной карты" hidden>
-        <div class="room-search-field">
-          <label class="visually-hidden" for="room-query">Найти комнату</label>
+      <form class="plan-search" id="plan-search" role="search" aria-label="Поиск по выбранной карте" hidden>
+        <div class="plan-search-field">
+          <label class="visually-hidden" for="plan-query">Найти комнату или проклятый предмет</label>
           <span class="search-icon" aria-hidden="true"></span>
-          <input class="search" id="room-query" type="search" placeholder="Найти комнату" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="room-results">
-          <ul class="guide-results room-results" id="room-results" role="listbox" aria-label="Найденные комнаты" hidden></ul>
-          <p class="guide-results room-search-empty" hidden>${map.base ? 'Комната не найдена в открытой зоне.' : 'Комната на этой карте не найдена.'}</p>
+          <input class="search" id="plan-query" type="search" placeholder="Комната или предмет" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="plan-results">
+          <ul class="guide-results plan-results" id="plan-results" role="listbox" aria-label="Найденные комнаты и предметы" hidden></ul>
+          <p class="guide-results plan-search-empty" hidden>${map.base ? 'В открытой зоне совпадений нет.' : 'На этой карте совпадений нет.'}</p>
         </div>
         <p class="visually-hidden" role="status"></p>
-        <div class="room-selection" hidden>
+        <div class="plan-selection" hidden>
           <span><strong></strong><small></small></span>
-          <button class="pill" type="button" aria-label="Снять подсветку комнаты" title="Снять подсветку">×</button>
+          <button class="pill plan-selection-info" type="button" hidden>О предмете</button>
+          <button class="pill plan-selection-clear" type="button" aria-label="Снять подсветку" title="Снять подсветку">×</button>
         </div>
       </form>
       <div class="plan-tools" id="plan-tools" hidden>
@@ -217,17 +220,25 @@ async function setMap(map) {
 
   get('entrance-legend').prepend(entranceIcon());
 
-  roomSearch = createRoomSearch(get('room-search'), showRoom, () => {
-    clearRoom();
+  planSearch = createMapSearch(get('plan-search'), showMapTarget, () => {
+    clearMapSelection();
     drawMap();
   });
+  const selectionInfo = get('plan-search').querySelector('.plan-selection-info');
+  selectionInfo.onclick = () => {
+    if (mapState.selection?.kind === 'item') showItem(mapState.selection.id, selectionInfo);
+  };
 
-  get('show-rooms').onclick = () => { mapState.showItems = false; updateLayer(); };
+  get('show-rooms').onclick = () => {
+    if (mapState.selection?.kind === 'item') clearMapSelection();
+    mapState.showItems = false;
+    updateLayer();
+  };
   get('show-items').onclick = () => { mapState.showItems = true; updateLayer(); };
   get('open-zone')?.addEventListener('change', (event) => {
-    Object.assign(mapState, { variant: Number(event.target.value), floor: 0, room: null });
+    Object.assign(mapState, { variant: Number(event.target.value), floor: 0, selection: null });
     if (mapState.plan) {
-      syncRoomSearch();
+      syncMapSearch();
       syncFloors();
     }
     renderSpots();
@@ -243,7 +254,7 @@ async function setMap(map) {
     get('plan-tools').hidden = false;
     get('plan-legend').hidden = false;
     get('edgefield-overlay-note').hidden = !edgefieldNeedsOverlay(map, plan);
-    syncRoomSearch();
+    syncMapSearch();
     syncFloors();
   } catch {
     if (stage.isConnected) stage.replaceChildren(textElement('p', 'План временно недоступен. Откройте источник по ссылке ниже. Места появления по-прежнему можно искать в списке предметов.', 'plan-status'));
@@ -340,7 +351,8 @@ function renderSearch() {
     return;
   }
 
-  const roomEntries = mapState.rooms.map((room) => ({ section: 'maps', category: `Комната · ${room.floorLabel}`, title: room.title, names: room.names, room }));
+  const roomEntries = mapState.targets.filter((target) => target.kind === 'room')
+    .map((room) => ({ section: 'maps', category: `Комната · ${room.floorLabel}`, title: room.title, names: room.names, room }));
   const matches = findSearchMatches([...searchIndex, ...roomEntries], query);
   searchMatches = matches.slice(0, 8);
   if (searchMatches.length === 0) {
@@ -364,7 +376,7 @@ function openSearchResult(entry) {
   searchResults.hidden = true;
   openSection(`#${entry.section}`);
   if (entry.room) {
-    showRoom(entry.room);
+    showMapTarget(entry.room);
     return;
   }
   if (entry.map) {

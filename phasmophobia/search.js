@@ -9,15 +9,16 @@ export function findSearchMatches(entries, query) {
     .sort((first, second) => rank(first) - rank(second));
 }
 
-export function createRoomSearch(form, onSelect, onClear) {
+export function createMapSearch(form, onSelect, onClear) {
   const input = form.querySelector('input');
   const list = form.querySelector('[role="listbox"]');
-  const empty = form.querySelector('.room-search-empty');
+  const empty = form.querySelector('.plan-search-empty');
   const status = form.querySelector('[role="status"]');
-  const selection = form.querySelector('.room-selection');
+  const selection = form.querySelector('.plan-selection');
   const current = selection.querySelector('strong');
   const floor = selection.querySelector('small');
-  let rooms = [];
+  const info = selection.querySelector('.plan-selection-info');
+  let targets = [];
   let matches = [];
   let active = -1;
 
@@ -32,17 +33,25 @@ export function createRoomSearch(form, onSelect, onClear) {
   function render() {
     close();
     const query = searchText(input.value);
-    matches = query ? findSearchMatches(rooms, query).slice(0, 8) : [];
-    list.replaceChildren(...matches.map((room, index) => {
+    matches = query ? findSearchMatches(targets, query).slice(0, 8) : [];
+    list.replaceChildren(...matches.map((target, index) => {
       const option = document.createElement('li');
-      option.id = `room-option-${index}`;
+      option.id = `plan-option-${index}`;
       option.dataset.index = index;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
       const name = document.createElement('span');
-      name.textContent = room.title;
+      name.className = 'plan-result-name';
+      if (target.kind === 'item') {
+        const marker = document.createElement('b');
+        marker.className = 'plan-result-marker';
+        marker.textContent = target.number;
+        marker.setAttribute('aria-hidden', 'true');
+        name.append(marker);
+      }
+      name.append(target.title);
       const label = document.createElement('small');
-      label.textContent = room.floorLabel;
+      label.textContent = target.kind === 'item' ? `Предмет · ${target.floorLabel}` : target.floorLabel;
       option.append(name, label);
       return option;
     }));
@@ -53,8 +62,8 @@ export function createRoomSearch(form, onSelect, onClear) {
   }
 
   function selectActive() {
-    const room = matches[active < 0 ? 0 : active];
-    if (room && !list.hidden) onSelect(room);
+    const target = matches[active < 0 ? 0 : active];
+    if (target && !list.hidden) onSelect(target);
   }
 
   form.addEventListener('input', render);
@@ -98,25 +107,26 @@ export function createRoomSearch(form, onSelect, onClear) {
     const option = event.target.closest('[role="option"]');
     if (option) onSelect(matches[Number(option.dataset.index)]);
   });
-  selection.querySelector('button').addEventListener('click', () => {
+  selection.querySelector('.plan-selection-clear').addEventListener('click', () => {
     input.focus({ preventScroll: true });
     onClear();
   });
 
   return {
-    setRooms(entries) {
-      rooms = entries;
+    setTargets(entries) {
+      targets = entries;
       input.value = '';
       render();
     },
-    showSelection(room) {
-      selection.hidden = !room;
-      if (!room) return;
+    showSelection(target) {
+      selection.hidden = !target;
+      if (!target) return;
       input.value = '';
       close();
-      current.textContent = room.title;
-      floor.textContent = room.floorLabel;
-      status.textContent = `${room.title} · ${room.floorLabel}. Комната выделена на плане.`;
+      current.textContent = target.title;
+      floor.textContent = target.floorLabel;
+      info.hidden = target.kind !== 'item';
+      status.textContent = `${target.title} · ${target.floorLabel}. ${target.kind === 'item' ? 'Метка выделена' : 'Комната выделена'} на плане.`;
     },
   };
 }

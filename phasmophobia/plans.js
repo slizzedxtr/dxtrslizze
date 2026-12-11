@@ -162,9 +162,10 @@ export function planCredit(map) {
   return [planUrl(map) + '#floor-plan', 'Поэтажные планы: Phasmopedia', itemSource];
 }
 
-function svgPin(key, x, y, radius, open) {
+function svgPin(key, x, y, radius, open, highlighted) {
   const number = itemKeys.indexOf(key) + 1;
   const pin = svgNode('g', { class: 'map-pin', role: 'button', tabindex: '0', 'aria-label': items[key].name });
+  if (highlighted) pin.classList.add('is-item-highlight');
   const title = svgNode('title');
   title.textContent = items[key].name;
   const label = svgNode('text', { x, y });
@@ -208,14 +209,22 @@ export function availableFloors(map, plans, variant) {
   return available.length ? available : plans.floors;
 }
 
-export function availableRooms(map, plans, variant) {
+export function availableMapTargets(map, plans, variant) {
   const allowed = map.base ? plans.variants[variant] : null;
-  return availableFloors(map, plans, variant).flatMap((floor, floorIndex) => floor.rooms
-    .filter((room) => !allowed || allowed.includes(room.id))
-    .map((room) => ({ ...room, floorIndex, floorLabel: floor.label })));
+  const useEdgefieldOverlay = edgefieldNeedsOverlay(map, plans);
+  return availableFloors(map, plans, variant).flatMap((floor, floorIndex) => {
+    const location = { floorIndex, floorLabel: floor.label };
+    const rooms = floor.rooms.filter((room) => !allowed || allowed.includes(room.id))
+      .map((room) => ({ ...room, ...location, kind: 'room' }));
+    const keys = new Set(floorMarkers(map, floor, variant, useEdgefieldOverlay).map(([key]) => key));
+    const markers = [...keys].map((key) => ({
+      id: key, title: items[key].name, alias: items[key].english, kind: 'item', number: itemKeys.indexOf(key) + 1, ...location,
+    }));
+    return [...rooms, ...markers];
+  });
 }
 
-export function renderFloor({ map, floor, plans, variant, showItems, open, room }) {
+export function renderFloor({ map, floor, plans, variant, showItems, open, selection }) {
   const drawing = floor.drawing.cloneNode(true);
   drawing.setAttribute('class', 'floor-svg');
   drawing.setAttribute('role', showItems ? 'group' : 'img');
@@ -224,16 +233,22 @@ export function renderFloor({ map, floor, plans, variant, showItems, open, room 
   const useEdgefieldOverlay = edgefieldNeedsOverlay(map, plans);
   renderEntrances(drawing, width);
 
+  const roomId = selection?.kind === 'room' ? selection.id : null;
   const rooms = map.base ? plans.variants[variant] : null;
-  if (rooms || room) for (const node of drawing.querySelectorAll('[data-cuarto]')) {
+  if (rooms || roomId) for (const node of drawing.querySelectorAll('[data-cuarto]')) {
     node.classList.toggle('pl-inactive', !!rooms && !rooms.includes(node.dataset.cuarto));
-    node.classList.toggle('is-room-highlight', node.dataset.cuarto === room?.id);
+    node.classList.toggle('is-room-highlight', node.dataset.cuarto === roomId);
   }
   if (showItems) {
     const markerRadius = Math.max(.62, Math.min(1.25, width / 43));
+    let selectedPin;
     for (const [key, x, y] of floorMarkers(map, floor, variant, useEdgefieldOverlay)) {
-      drawing.append(svgPin(key, x, y, markerRadius, open));
+      const highlighted = selection?.kind === 'item' && key === selection.id;
+      const pin = svgPin(key, x, y, markerRadius, open, highlighted);
+      if (highlighted && !selectedPin) selectedPin = pin;
+      drawing.append(pin);
     }
+    if (selectedPin) drawing.append(selectedPin);
   }
   return drawing;
 }
