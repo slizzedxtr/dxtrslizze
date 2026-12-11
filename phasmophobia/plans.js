@@ -14,16 +14,16 @@ const floorLabels = {
   Campsite: 'Лагерь', 'Cabin: first floor': 'Домик · 1 этаж', 'Cabin: second floor': 'Домик · 2 этаж',
 };
 
-const edgePlans = [
-  { label: '1 этаж', file: 'first-floor', entrance: [63.1, 79.4], pins: { ouija: [50.9, 28.3], tarot: [45.2, 49.1] }, rooms: [['Кухня', 54, 43], ['Гостиная', 52, 68], ['Столовая', 71, 35], ['Гараж', 76, 68], ['Прихожая', 63, 63]] },
-  { label: '2 этаж', file: 'second-floor', pins: { mirror: [45.7, 33.7], music: [66.4, 40.6], doll: [74.4, 21.2], paw: [44.6, 56.5] }, rooms: [['Космическая спальня', 48.3, 25], ['Детская', 70.5, 27.5], ['Кабинет', 72, 49.8], ['Спальня Ким', 49, 49.5], ['Комната подростка', 49, 70], ['Хозяйская спальня', 75, 70]] },
-  { label: 'Подвал', file: 'basement', pins: { circle: [49.9, 61.5] }, rooms: [['Подвал', 55, 50], ['Запертый кабинет', 54, 79]] },
-];
 const pointGuide = 'https://www.destructoid.com/all-phasmophobia-point-hope-restricted-cursed-possession-locations/';
-const pointPlans = {
-  '1 этаж': { file: 'first', entrance: [41.8, 67], pins: { doll: [80.5, 35.6], tarot: [70.3, 62.1], paw: [74.6, 62.1] }, rooms: [['Прихожая', 39.7, 50], ['Санузел', 31.5, 43], ['Гостиная', 66, 37]] },
-  '2 этаж': { file: 'second', pins: { circle: [75.4, 43] }, rooms: [['Кухня', 66.8, 52]] },
-  '3 этаж': { file: 'third', pins: { mirror: [72, 20.5], ouija: [58.7, 22], music: [59.3, 39.9] }, rooms: [['Столовая', 68.4, 55]] },
+const pointRestrictedPins = {
+  '1 этаж': [['doll', 16.7, 4.2], ['tarot', 13.95, 9.92], ['paw', 15.3, 9.92]],
+  '2 этаж': [['circle', 8.4, 6.7]],
+  '3 этаж': [['mirror', 6.99, 1.53], ['ouija', 3.25, 1.75], ['music', 2.1, 4.65]],
+};
+const edgePins = {
+  '1 этаж': [['ouija', 3.15, 4.45], ['tarot', 1.25, 9.3]],
+  '2 этаж': [['mirror', 1.2, 6.35], ['music', 13.35, 6.31], ['doll', 12.92, 3.35], ['paw', 1.2, 10.48]],
+  'Подвал': [['circle', 2.15, 8.55]],
 };
 
 function svgNode(tag, attrs = {}) {
@@ -82,6 +82,50 @@ function copyDrawing(input) {
   return output;
 }
 
+function setRoomLabel(drawing, room, name) {
+  const text = drawing.querySelector(`text[data-cuarto="${room}"]`);
+  if (text) {
+    const parts = name.split('|');
+    const x = text.getAttribute('x');
+    text.replaceChildren(...parts.map((part, i) => {
+      const line = svgNode('tspan', { x, dy: i === 0 ? `${-(parts.length - 1) * .48}em` : '1em' });
+      line.textContent = part;
+      return line;
+    }));
+  }
+  const title = drawing.querySelector(`.pl-cuarto[data-cuarto="${room}"] title`);
+  if (title) title.textContent = name.replaceAll('|', ' ');
+}
+
+function updateEdgefield(drawing, floor) {
+  if (floor === '1 этаж') {
+    const rooms = {
+      utility: 'Подсобка', toilet: 'Туалет', kitchen: 'Кухня', living: 'Гостиная',
+      hallway: 'Коридор', dining: 'Столовая', garage: 'Гараж',
+    };
+    for (const [room, label] of Object.entries(rooms)) setRoomLabel(drawing, room, label);
+  } else if (floor === '2 этаж') {
+    const rooms = {
+      purple: 'Космическая|спальня', orange: 'Детская', green: 'Спальня|принцессы',
+      'small-blue': 'Кабинет', 'large-blue': 'Комната|Джоша', master: 'Хозяйская|спальня',
+      bathroom: 'Ванная', 'upstairs-hallway': 'Коридор',
+    };
+    for (const [room, label] of Object.entries(rooms)) setRoomLabel(drawing, room, label);
+  } else if (floor === 'Подвал') {
+    // The December rework adds a locked office to the published basement outline.
+    setRoomLabel(drawing, 'basement', 'Подвал');
+    drawing.querySelector('.pl-cuartos').append(svgNode('rect', { class: 'pl-cuarto', x: 0, y: 6.15, width: 4.55, height: 3.35 }));
+    drawing.append(svgNode('path', { class: 'pl-paredes', d: 'M0 6.15h2.7m.9 0h.95V9.5' }));
+    const office = svgNode('text', { class: 'pl-nombre', x: 2.28, y: 7.12, 'font-size': .53 });
+    const top = svgNode('tspan', { x: 2.28 });
+    const bottom = svgNode('tspan', { x: 2.28, dy: '.95em' });
+    top.textContent = 'Запертый';
+    bottom.textContent = 'кабинет';
+    office.append(top, bottom);
+    drawing.append(office);
+  }
+}
+
 async function fetchPlans(url) {
   const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error(`Floor plan request: ${response.status}`);
@@ -106,15 +150,14 @@ async function fetchPlans(url) {
 }
 
 export function loadPlans(map) {
-  if (map.id === '42-edgefield-road') return Promise.resolve({ floors: edgePlans, variants: [] });
   const url = planUrl(map);
   if (!plans.has(url)) plans.set(url, fetchPlans(url).catch((error) => { plans.delete(url); throw error; }));
   return plans.get(url);
 }
 
 export function planCredit(map) {
-  if (map.id === '42-edgefield-road') return [edgeGuide, 'Поэтажные изображения: Destructoid'];
-  return [planUrl(map) + '#floor-plan', 'Поэтажные планы: Phasmopedia', map.base === 'point-hope' ? pointGuide : null];
+  const itemSource = map.id === '42-edgefield-road' ? edgeGuide : map.base === 'point-hope' ? pointGuide : null;
+  return [planUrl(map) + '#floor-plan', 'Поэтажные планы: Phasmopedia', itemSource];
 }
 
 function svgPin(key, x, y, radius, open) {
@@ -136,7 +179,14 @@ function svgPin(key, x, y, radius, open) {
   return pin;
 }
 
-function restrictedMarkers(map, floor, variant) {
+export function edgefieldNeedsOverlay(map, plans) {
+  return map.id === '42-edgefield-road'
+    && new Set(plans.floors.flatMap((floor) => floor.markers.map(([key]) => key))).size !== itemKeys.length;
+}
+
+function floorMarkers(map, floor, variant, useEdgefieldOverlay) {
+  if (useEdgefieldOverlay) return edgePins[floor.label] ?? floor.markers;
+  if (map.base === 'point-hope') return pointRestrictedPins[floor.label] ?? [];
   if (map.base === 'brownstone-high-school' && variant >= 2) {
     if (floor.label === '2 этаж') return [['circle', variant === 2 ? 22.8 : 57.3, 36.4]];
     // These six markers share one bench. Offset the buttons around the bench
@@ -148,6 +198,7 @@ function restrictedMarkers(map, floor, variant) {
 }
 
 export function availableFloors(map, plans, variant) {
+  if (map.id === '42-edgefield-road') return ['1 этаж', '2 этаж', 'Подвал'].map(label => plans.floors.find(floor => floor.label === label)).filter(Boolean);
   if (!map.base) return plans.floors;
   const rooms = plans.variants[variant];
   if (!rooms) return plans.floors;
@@ -155,63 +206,15 @@ export function availableFloors(map, plans, variant) {
   return available.length ? available : plans.floors;
 }
 
-export function renderFloor({ map, floor, plans, variant, showItems, zoom, open }) {
-  const point = map.base === 'point-hope' && showItems ? pointPlans[floor.label] : null;
-  const annotated = floor.file ? floor : point;
-  if (annotated) {
-    const picture = document.createElement('div');
-    picture.className = 'picture-map';
-    picture.style.width = `${zoom * 100}%`;
-    const image = document.createElement('img');
-    image.src = point
-      ? `https://www.destructoid.com/wp-content/uploads/2026/08/point-hope-restricted-cursed-possession-locations-${annotated.file}-floor-map-phasmophobia.jpg?w=840`
-      : `https://www.destructoid.com/wp-content/uploads/2026/12/42-edgefield-road-${annotated.file}-cursed-object-map-locations-marked-phasmophobia.jpg?quality=75&resize=1280%2C720&w=840`;
-    image.referrerPolicy = 'no-referrer';
-    image.alt = `${map.name}, ${floor.label}`;
-    picture.append(image);
-    for (const [label, x, y] of annotated.rooms) {
-      const text = document.createElement('span');
-      text.className = 'picture-label';
-      text.style.cssText = `left:${x}%;top:${y}%`;
-      text.textContent = label;
-      picture.append(text);
-    }
-    if (annotated.entrance) {
-      const [x, y] = annotated.entrance;
-      const icon = entranceIcon('Главный вход');
-      icon.classList.add('picture-entrance');
-      icon.style.cssText = `left:${x}%;top:${y}%`;
-      picture.append(icon);
-    }
-    if (showItems) for (const [key, [x, y]] of Object.entries(annotated.pins)) {
-      const pin = document.createElement('button');
-      pin.type = 'button';
-      pin.className = 'picture-pin';
-      pin.style.cssText = `left:${x}%;top:${y}%`;
-      pin.title = items[key].name;
-      pin.setAttribute('aria-label', items[key].name);
-      pin.textContent = itemKeys.indexOf(key) + 1;
-      pin.onclick = () => open(key, pin);
-      picture.append(pin);
-    }
-    image.addEventListener('error', () => {
-      const message = document.createElement('p');
-      message.className = 'plan-status';
-      message.textContent = 'Изображение недоступно. План можно открыть по ссылке под картой.';
-      picture.replaceChildren(message);
-    });
-    return picture;
-  }
-
+export function renderFloor({ map, floor, plans, variant, showItems, open }) {
   const drawing = floor.drawing.cloneNode(true);
   drawing.setAttribute('class', 'floor-svg');
   drawing.setAttribute('role', showItems ? 'group' : 'img');
   drawing.setAttribute('aria-label', `${map.name}, ${floor.label}`);
-  const [, , width, height] = drawing.getAttribute('viewBox').trim().split(/[\s,]+/).map(Number);
-  const baseWidth = Math.min(680, Math.max(300, width * 27));
-  drawing.style.setProperty('--map-min', `${Math.round(Math.min(550, baseWidth) * zoom)}px`);
-  drawing.style.setProperty('--map-max', `${Math.round(baseWidth * zoom)}px`);
-  drawing.style.aspectRatio = `${width} / ${height}`;
+  const { width } = drawing.viewBox.baseVal;
+  const useEdgefieldOverlay = edgefieldNeedsOverlay(map, plans);
+  if (useEdgefieldOverlay) updateEdgefield(drawing, floor.label);
+  if (map.id === '6-tanglewood-drive' && floor.label === 'Подвал') setRoomLabel(drawing, 'basement', 'Подвал');
   renderEntrances(drawing, width);
 
   const rooms = map.base ? plans.variants[variant] : null;
@@ -220,7 +223,7 @@ export function renderFloor({ map, floor, plans, variant, showItems, zoom, open 
   }
   if (showItems) {
     const markerRadius = Math.max(.62, Math.min(1.25, width / 43));
-    for (const [key, x, y] of restrictedMarkers(map, floor, variant)) {
+    for (const [key, x, y] of floorMarkers(map, floor, variant, useEdgefieldOverlay)) {
       drawing.append(svgPin(key, x, y, markerRadius, open));
     }
   }

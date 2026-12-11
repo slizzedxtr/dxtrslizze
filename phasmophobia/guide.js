@@ -1,14 +1,17 @@
 import { evidence, ghosts, matchingGhosts } from './ghosts.js';
 import { items, itemKeys } from './items.js';
 import { maps, itemLocation } from './maps.js';
-import { availableFloors, entranceIcon, loadPlans, planCredit, renderFloor } from './plans.js';
+import { availableFloors, edgefieldNeedsOverlay, entranceIcon, loadPlans, planCredit, renderFloor } from './plans.js';
+import { createMapViewport } from './map-viewport.js';
+import { equipment, renderEquipment } from './equipment.js';
 
 const get = (id) => document.getElementById(id);
 const mapSearch = get('map-search');
 const mapList = get('map-list');
 const mapDetail = get('map-detail');
 const dialog = get('item-dialog');
-const mapState = { map: maps[0], plan: null, floor: 0, variant: 0, zoom: 1, showItems: true };
+const mapState = { map: maps[0], plan: null, floor: 0, variant: 0, showItems: true };
+let mapViewport;
 let dialogTrigger;
 let dialogPageTop = 0;
 
@@ -100,17 +103,14 @@ function renderSpots() {
   }));
 }
 
-function drawMap() {
-  const { map, plan, showItems, variant, zoom } = mapState;
-  const stage = get('plan-stage');
+function drawMap(resetPosition = false) {
+  const { map, plan, showItems, variant } = mapState;
   if (!plan) return;
   const floors = availableFloors(map, plan, variant);
   const active = floors[mapState.floor] ?? floors[0];
-  stage.replaceChildren(renderFloor({ map, floor: active, plans: plan, variant, showItems, zoom, open: showItem }));
+  mapViewport.show(renderFloor({ map, floor: active, plans: plan, variant, showItems, open: showItem }), resetPosition);
   const floorBar = get('floor-switch');
   floorBar.querySelectorAll('button').forEach((button, index) => button.setAttribute('aria-pressed', String(index === mapState.floor)));
-  get('zoom-out').disabled = zoom <= 1;
-  get('zoom-in').disabled = zoom >= 2.5;
 }
 
 function syncFloors() {
@@ -121,20 +121,21 @@ function syncFloors() {
     const button = textElement('button', floor.label, 'pill');
     button.type = 'button';
     button.onclick = () => {
+      if (index === mapState.floor) return;
       mapState.floor = index;
-      mapState.zoom = 1;
-      drawMap();
+      drawMap(true);
     };
     return button;
   }));
-  drawMap();
+  drawMap(true);
 }
 
 async function setMap(map) {
-  Object.assign(mapState, { map, plan: null, floor: 0, zoom: 1, variant: 0 });
+  mapViewport?.disconnect();
+  Object.assign(mapState, { map, plan: null, floor: 0, variant: 0 });
   mapList.querySelectorAll('.map-choice').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.map === map.id)));
 
-  const [creditUrl, creditLabel, photoSource] = planCredit(map);
+  const [creditUrl, creditLabel, markerSource] = planCredit(map);
   const x = (map.art % 4) * 100 / 3;
   const y = Math.floor(map.art / 4) * 100 / 3;
   mapDetail.innerHTML = `
@@ -153,16 +154,18 @@ async function setMap(map) {
         <div class="floor-switch" id="floor-switch" aria-label="Этажи"></div>
         <div class="zoom-controls" aria-label="Масштаб">
           <button id="zoom-out" type="button" class="pill" aria-label="Уменьшить">−</button>
+          <button id="zoom-reset" type="button" class="pill" aria-label="Сбросить масштаб и положение" title="Сбросить масштаб и положение">100%</button>
           <button id="zoom-in" type="button" class="pill" aria-label="Увеличить">+</button>
         </div>
       </div>
-      <div class="plan-scroll" id="plan-stage" tabindex="0" aria-label="Область плана"><p class="plan-status" role="status">Загружаем план…</p></div>
+      <div class="plan-viewport" id="plan-stage" tabindex="0" aria-label="Область плана. Стрелки перемещают карту, плюс и минус меняют масштаб." aria-describedby="plan-help"><p class="plan-status" role="status">Загружаем план…</p></div>
       <div class="plan-legend" id="plan-legend" aria-label="Условные обозначения" hidden>
         <span id="entrance-legend">Вход / выход</span>
         <span id="item-legend"><b aria-hidden="true">1</b> Проклятый предмет</span>
+        <span class="plan-help" id="plan-help"><span class="mouse-help">Перетаскивайте карту. Колёсико меняет масштаб.</span><span class="touch-help">Перетаскивайте карту. Два пальца меняют масштаб.</span></span>
       </div>
     </div>
-    <p class="plan-credit"><a href="${creditUrl}" target="_blank" rel="noopener">${creditLabel} ↗</a>${photoSource ? ` · <a href="${photoSource}" target="_blank" rel="noopener">Метки: Destructoid ↗</a>` : ''} · Обложка локации — иллюстрация.</p>
+    <p class="plan-credit"><a href="${creditUrl}" target="_blank" rel="noopener">${creditLabel} ↗</a>${markerSource ? ` · <a href="${markerSource}" target="_blank" rel="noopener">Метки: Destructoid ↗</a>` : ''}<span id="edgefield-overlay-note" hidden> · Обновлённые места предметов нанесены на схематичный план.</span></p>
     <div id="plan-spots"><h3 class="spot-heading">Где искать предметы</h3><div class="spots"></div></div>`;
 
   get('entrance-legend').prepend(entranceIcon());
@@ -178,21 +181,21 @@ async function setMap(map) {
   get('show-rooms').onclick = () => { mapState.showItems = false; updateLayer(); };
   get('show-items').onclick = () => { mapState.showItems = true; updateLayer(); };
   get('open-zone')?.addEventListener('change', (event) => {
-    Object.assign(mapState, { variant: Number(event.target.value), floor: 0, zoom: 1 });
+    Object.assign(mapState, { variant: Number(event.target.value), floor: 0 });
     if (mapState.plan) syncFloors();
     renderSpots();
   });
-  get('zoom-out').onclick = () => { mapState.zoom = Math.max(1, mapState.zoom - .5); drawMap(); };
-  get('zoom-in').onclick = () => { mapState.zoom = Math.min(2.5, mapState.zoom + .5); drawMap(); };
   updateLayer();
 
   const stage = get('plan-stage');
+  mapViewport = createMapViewport(stage, { out: get('zoom-out'), in: get('zoom-in'), reset: get('zoom-reset') });
   try {
     const plan = await loadPlans(map);
     if (!stage.isConnected) return;
     mapState.plan = plan;
     get('plan-tools').hidden = false;
     get('plan-legend').hidden = false;
+    get('edgefield-overlay-note').hidden = !edgefieldNeedsOverlay(map, plan);
     syncFloors();
   } catch {
     if (stage.isConnected) stage.replaceChildren(textElement('p', 'План временно недоступен. Откройте источник по ссылке ниже. Места появления по-прежнему можно искать в списке предметов.', 'plan-status'));
@@ -249,9 +252,11 @@ clear.addEventListener('click', () => {
 get('map-count').textContent = maps.length;
 get('item-count').textContent = itemKeys.length;
 get('ghost-count').textContent = ghosts.length;
+get('gear-count').textContent = equipment.length;
 renderMapList();
 setMap(mapState.map);
 renderGhosts();
+renderEquipment(get('gear-list'));
 
 function openSection(hash) {
   const section = get(hash.slice(1));
@@ -273,6 +278,7 @@ const searchIndex = [
   ...maps.map((map) => ({ section: 'maps', category: 'Карта', title: map.name, map })),
   ...Object.entries(items).map(([key, item]) => ({ section: 'items', category: 'Предмет', title: item.name, alias: item.english, target: `item-${key}` })),
   ...ghosts.map((ghost) => ({ section: 'ghosts', category: 'Призрак', title: ghost.russian, alias: ghost.name, target: `ghost-${ghost.slug}`, ghost })),
+  ...equipment.map((gear) => ({ section: 'equipment', category: 'Снаряжение', title: gear.name, alias: gear.english, target: `gear-${gear.id}` })),
 ].map((entry) => ({ ...entry, names: [entry.title, entry.alias || ''].map(searchText) }));
 let searchMatches = [];
 
