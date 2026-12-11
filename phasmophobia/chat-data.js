@@ -16,6 +16,9 @@ const mapAliases = {
   'point-hope': ['маяк'], 'sunny-meadows': ['sunny meadows', 'санни медоуз'],
 };
 const matchText = (value) => searchText(value.replace(/['’]/g, ''));
+const contractBasics = 'Для первого контракта выбери небольшую карту, например 6 Tanglewood Drive, и сложность «Любитель». В лобби карту выбирают на доске контрактов. В фургоне проверь задачи, возьми ключ у клавиатуры и снаряжение. Найди комнату с активностью, отмечай улики в журнале, а перед отъездом отдельно выбери предполагаемый тип призрака.';
+const contractTopic = /контракт|расследован|\bcontract\b|\binvestigation\b/i;
+const isFirstContract = (question) => contractTopic.test(question) && /перв|нович|начат|старт|beginner|first|start/i.test(question);
 
 const ghostEntries = ghosts.map((ghost) => ({
   names: [ghost.russian, ghost.name],
@@ -57,6 +60,7 @@ export function answerFromGuide(question) {
   const wantsLocation = /\bwhere\b|где|найти|лежит|спавн|локаци/i.test(question) && !/вопрос|спрос|зада(й|ть)|кость|рассуд/i.test(question);
   if (map && item && wantsLocation) return `${items[item.key].name} · ${map.name}\n${describeLocation(map, item.key)}`;
   if (item && wantsLocation) return 'Укажи карту. Один и тот же проклятый предмет лежит в разных местах на разных локациях.';
+  if (isFirstContract(question) && !map && !item) return contractBasics;
   const matchedGhosts = matchEntries(ghostEntries, question).slice(0, 2);
   if (matchedGhosts.length) return matchedGhosts.map(({ text }) => text).join('\n\n');
   if (item) {
@@ -77,5 +81,6 @@ export function referenceFor(question) {
   ].join('\n'));
   const ghostInfo = matchEntries(ghostEntries, question).slice(0, 4).map(({ text }) => text);
   const gearInfo = matchEntries(gearEntries, question).slice(0, 2).map(({ text }) => text);
-  return [...ghostInfo, ...itemInfo, ...mapInfo, ...gearInfo].join('\n\n').slice(0, 6500);
+  const basics = contractTopic.test(question) ? [contractBasics] : [];
+  return [...ghostInfo, ...itemInfo, ...mapInfo, ...gearInfo, ...basics].join('\n\n').slice(0, 6500);
 }
