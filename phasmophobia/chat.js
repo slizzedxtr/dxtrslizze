@@ -169,7 +169,7 @@ async function ask(value) {
   appendMessage(question, true);
   const guideAnswer = answerFromGuide(question);
   if (guideAnswer || !endpoint) {
-    appendMessage(guideAnswer || 'Отвечаю на вопросы по Phasmophobia. В справочнике не нашёл ответа. Попробуй указать имя призрака, название предмета или карты.');
+    appendMessage(guideAnswer || 'Сейчас доступны только ответы из справочника. Спроси про улики призрака или где найти проклятый предмет на карте.');
     return;
   }
   busy = true;
@@ -188,7 +188,7 @@ async function ask(value) {
     });
     readyUntil = Date.now() + 8 * 60_000;
     if (!response.ok) {
-      appendMessage(response.status === 429 ? 'Бесплатная квота ИИ исчерпана. Ответы из справочника ещё доступны.' : 'ИИ временно недоступен. Попробуй уточнить название карты, призрака или предмета.');
+      appendMessage(response.status === 429 ? 'Бесплатная квота ИИ исчерпана. Ответы из справочника ещё доступны.' : 'ИИ временно недоступен. Ответы из справочника ещё доступны.');
       return;
     }
     const { answer } = await response.json();
@@ -214,6 +214,6 @@ examples.addEventListener('click', (event) => {
     ask(example.textContent);
   }
 });
-if (endpoint) mode.textContent = 'Справочник и ИИ · только Phasmophobia';
+if (endpoint) mode.textContent = 'Справочник и ИИ · геймплей Phasmophobia';
 chat.hidden = false;
 syncViewport();
