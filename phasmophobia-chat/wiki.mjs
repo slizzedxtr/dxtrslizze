@@ -1,6 +1,7 @@
 const wiki = 'https://phasmophobia.wattle.wiki';
 const wikiAPI = `${wiki}/api.php`;
 const googleAPI = 'https://serpapi.com/search.json';
+const serperAPI = 'https://google.serper.dev/search';
 const searchDomains = ['phasmophobia.wattle.wiki', 'phasmopedia.com', 'kineticgames.co.uk', 'store.steampowered.com'];
 const articleURL = /^https:\/\/(?:phasmophobia\.wattle\.wiki\/wiki\/|(?:www\.)?phasmopedia\.com\/|(?:www\.)?kineticgames\.co\.uk\/news\/|store\.steampowered\.com\/news\/app\/739630(?:\/|$))/i;
 
@@ -73,19 +74,25 @@ export async function findWikiSources(queries, signal) {
   return [...sources.values()];
 }
 
-export async function findGoogleSources(queries, key, signal) {
+export async function findGoogleSources(queries, { serpApiKey, serperKey }, signal) {
   const lookups = safeLookups(queries);
-  if (!key || !lookups.length) return [];
+  if ((!serpApiKey && !serperKey) || !lookups.length) return [];
   const domains = searchDomains.map((domain) => `site:${domain}`).join(' OR ');
-  const url = new URL(googleAPI);
-  url.search = new URLSearchParams({
-    engine: 'google', q: `Phasmophobia ${lookups.join(' ')} (${domains})`,
-    api_key: key, hl: 'en',
-  });
+  const q = `Phasmophobia ${lookups.join(' ')} (${domains})`;
+  const url = new URL(serperKey ? serperAPI : googleAPI);
+  const options = { signal: AbortSignal.any([signal, AbortSignal.timeout(6500)]), redirect: 'error' };
+  if (serperKey) {
+    options.method = 'POST';
+    options.headers = { 'X-API-KEY': serperKey, 'Content-Type': 'application/json' };
+    options.body = JSON.stringify({ q, hl: 'en' });
+  } else {
+    url.search = new URLSearchParams({ engine: 'google', q, api_key: serpApiKey, hl: 'en' });
+  }
   try {
-    const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(6500)]), redirect: 'error' });
+    const response = await fetch(url, options);
     if (!response.ok) return [];
-    const { organic_results: results } = await response.json();
+    const data = await response.json();
+    const results = serperKey ? data.organic : data.organic_results;
     if (!Array.isArray(results)) return [];
     return results.filter(({ link, snippet }) => typeof link === 'string' && articleURL.test(link) && typeof snippet === 'string' && snippet.trim())
       .slice(0, 3).map(({ title, link, snippet }) => ({ title, url: link, text: snippet }));

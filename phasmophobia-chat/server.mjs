@@ -8,7 +8,10 @@ const knowledgeModel = 'openai/gpt-oss-120b';
 const apiKey = process.env.GROQ_API_KEY;
 const geminiKey = process.env.GEMINI_API_KEY;
 const geminiModel = 'gemini-3.8-flash';
-const googleKey = process.env.SERPAPI_API_KEY;
+const googleKeys = {
+  serperKey: process.env.SERPER_API_KEY,
+  serpApiKey: process.env.SERPAPI_API_KEY,
+};
 const defaultDailyLimit = 200;
 const configuredLimit = Number(process.env.CHAT_DAILY_REQUESTS ?? defaultDailyLimit);
 const dailyLimit = Number.isInteger(configuredLimit) && configuredLimit >= 0 ? configuredLimit : defaultDailyLimit;
@@ -184,7 +187,7 @@ async function askModel(question, previous, guideAnswer) {
   const lookups = Array.isArray(scope.lookups) ? scope.lookups : [];
   const queries = [...notes.map(({ lookup }) => lookup), ...lookups];
   const [googlePages, wikiPages] = await Promise.all([
-    findGoogleSources(queries, googleKey, signal),
+    findGoogleSources(queries, googleKeys, signal),
     findWikiSources(queries, signal),
   ]);
   const pages = [...wikiPages, ...googlePages.filter(({ url }) => !wikiPages.some((page) => page.url === url))].slice(0, 4);
@@ -261,7 +264,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
 });
 
 function startHealthPing() {
-  console.info(`Chat model: ${geminiKey ? geminiModel : (apiKey ? model : 'local guide')}. Google search: ${googleKey ? 'ready' : 'disabled'}`);
+  console.info(`Chat model: ${geminiKey ? geminiModel : (apiKey ? model : 'local guide')}. Google search: ${googleKeys.serperKey ? 'Serper' : googleKeys.serpApiKey ? 'SerpApi' : 'disabled'}`);
   if (process.env.CHAT_KEEP_ALIVE !== 'true' || !process.env.RENDER_EXTERNAL_URL) return;
   const healthURL = new URL('/health', process.env.RENDER_EXTERNAL_URL);
   const ping = async () => {
